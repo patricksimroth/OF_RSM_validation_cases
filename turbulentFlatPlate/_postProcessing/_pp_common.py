@@ -345,7 +345,7 @@ def detect_case_parameters(case_dir, fallback_u_inf=69.4, fallback_nu=1.388e-05)
 
 
 # ---------------------------------------------------------------------------
-# ParaView pvbatch helpers (field_images.py, bl_thickness.py)
+# ParaView pvbatch helpers (bl_thickness, field_images, field_budget, prism_coverage)
 # ---------------------------------------------------------------------------
 def find_pvbatch():
     """pvbatch executable: $PARAVIEW_PVBATCH, `pvbatch` on PATH, newest
@@ -365,6 +365,60 @@ def pvbatch_env():
     OpenFOAM/venv variables of the drivers must not leak into it."""
     return {k: v for k, v in os.environ.items()
             if k not in ("LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONHOME")}
+
+
+# ---------------------------------------------------------------------------
+# Stages: expensive extraction vs cheap drawing ($PP_STAGE, run_postpro.sh)
+# ---------------------------------------------------------------------------
+# extract = only what needs pvbatch or OpenFOAM (per-run caches, field images),
+# plot = only figures and tables from what is cached (out-of-date caches are
+# used as they are), all (default) = both.
+STAGE_ENV = "PP_STAGE"
+STAGES = ("all", "extract", "plot")
+
+
+def stage():
+    value = os.environ.get(STAGE_ENV, "").strip() or "all"
+    if value not in STAGES:
+        raise SystemExit(f"[error] {STAGE_ENV}={value} - use one of {', '.join(STAGES)}")
+    return value
+
+
+def extracting():
+    """False in the plot stage: no pvbatch and no OpenFOAM."""
+    return stage() != "plot"
+
+
+def skip_drawing(what):
+    """True, with a note, in the extract stage, which draws no figures."""
+    if stage() != "extract":
+        return False
+    print(f"[info] {STAGE_ENV}=extract - {what} not drawn")
+    return True
+
+
+def pvbatch_for(what):
+    """pvbatch for an extraction; None in the plot stage or without ParaView,
+    with a note ending in `what` (what the caller does instead)."""
+    if not extracting():
+        print(f"[info] {STAGE_ENV}=plot - {what}")
+        return None
+    pvbatch = find_pvbatch()
+    if pvbatch is None:
+        print(f"[warn] ParaView pvbatch not found ($PARAVIEW_PVBATCH, PATH, "
+              f"~/opt/ParaView-*) - {what}")
+    return pvbatch
+
+
+def use_stale(outputs, label):
+    """Out-of-date cached outputs that may not be re-extracted: True, with a
+    warning, when they exist (they are then used as they are)."""
+    outputs = [Path(o) for o in outputs]
+    if outputs and all(o.is_file() and o.stat().st_size > 0 for o in outputs):
+        print(f"  [warn] {label}: cache out of date, used as it is")
+        return True
+    print(f"  [warn] {label}: nothing cached - skipped")
+    return False
 
 
 # ---------------------------------------------------------------------------

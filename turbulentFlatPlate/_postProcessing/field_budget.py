@@ -95,10 +95,8 @@ def written_terms(time_dir):
 def main():
     script_dir = Path(__file__).resolve().parent
     base_path, case_name, run_case_dir, _, results_root = pp.resolve_case_paths(script_dir)
-    pvbatch = pp.find_pvbatch()
+    pvbatch = pp.pvbatch_for("skipping budget field images")
     if pvbatch is None:
-        print("[warn] ParaView pvbatch not found ($PARAVIEW_PVBATCH, PATH, "
-              "~/opt/ParaView-*) - skipping budget field images")
         return 0
     src_dir = Path(base_path) / "src"
     lib = src_dir / "turbulenceBudget" / "lib" / "libturbulenceBudget.so"

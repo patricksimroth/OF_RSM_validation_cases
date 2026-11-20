@@ -29,7 +29,7 @@ composite-profile value (_bl_theory) at the trailing edge x = 2 m and delta_mean
 analytical delta99 averaged over the plate: constants for every run and study
 (_pp_common.flow_scales).  error_vs_core puts every stack on one axis with
 L* = L_core/delta_mean * phi, phi = <(delta - h)+>/delta_mean, L_core the core cell
-size measured next to the stack (_core_size, cached in
+size measured next to the stack (_core_size, extracted by prism_coverage.py into
 results/<study>/<run>/boundary_layer/cell_sizes.npz).  Along-plate figures use
 x/delta_mean as abscissa.  x_crit is where the
 analytical delta99 reaches the stack height h.
@@ -195,12 +195,12 @@ def measure_core(runs, results):
     prism = [r for r in runs if r["h_stack"] and r["size"]]
     caches = {r["name"]: results / r["name"] / "boundary_layer" / core_size.CACHE_NAME
               for r in prism}
-    core_size.extract_all([(r["case"], caches[r["name"]]) for r in prism])
     for r in runs:
         m = (core_size.measure(caches[r["name"]], r["h_stack"], r["size"])
              if r["name"] in caches else None)
         if r["name"] in caches and m is None:
-            print(f"  [warn] {r['name']}: no measured core cell size, L* left empty")
+            print(f"  [warn] {r['name']}: no measured core cell size (run prism_coverage.py), "
+                  f"L* left empty")
         r["l_core"] = m["l_core"] if m else None
         r["l_core_norm"] = m["l_core"] / SCALES["delta_mean"] if m else None
         r["l_star"] = r["l_core_norm"] * r["phi"] if m else None

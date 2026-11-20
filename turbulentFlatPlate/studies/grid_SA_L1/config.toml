@@ -1,0 +1,15 @@
+# Grid convergence of stock SA, level L1 = the reference mesh (0.56 mm on both sides of
+# x = 0), mapped from the converged L2 run of studies/grid_SA_L2.
+#
+# Run:   ./run_study.sh turbulentFlatPlate/studies/grid_SA_L1 --isolated
+
+models = ["SpalartAllmaras"]
+approach = "blockMesh"
+
+[params.blockMesh]
+gradingX = 30
+n_x = 420
+n_x_symmetry = 64
+n_y = 193
+firstLayerThickness = 1.0e-06
+dxSymmetryLE = 0.0005574

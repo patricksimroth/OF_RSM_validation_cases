@@ -52,7 +52,7 @@ RESIDUAL_LABELS = {"Ux": r"$U_x$", "Uy": r"$U_y$", "Uz": r"$U_z$", "p": r"$p$", 
                    "Rxz": r"$R_{xz}$", "Ryy": r"$R_{yy}$", "Ryz": r"$R_{yz}$", "Rzz": r"$R_{zz}$"}
 SINGLE_SIZE = (pp.REPORT_WIDTH_IN, 3.0)
 # ---------------------------------------------------------------------------
-# Convergence plots  (identical helpers to backwards_step_tut)
+# Convergence plots
 # ---------------------------------------------------------------------------
 def plot_minMax_data(file_path, output_path):
     line_regex = re.compile(
@@ -416,6 +416,8 @@ if __name__ == "__main__":
     print("=" * 60)
     print("turbulentFlatPlate – post-processing")
     print("=" * 60)
+    if pp.skip_drawing("convergence and wall-law figures"):
+        raise SystemExit(0)
     script_dir = os.path.dirname(os.path.abspath(__file__))
     base_path, case_name, run_case_dir, source_case_dir, results_root = \
         pp.resolve_case_paths(script_dir)

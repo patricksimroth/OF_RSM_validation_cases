@@ -7,9 +7,9 @@ Reads the studies gradSchemes_{SALSA,SALSA_upwind}_<scheme> in
 results/turbulentFlatPlate/comparison/supporting_studies/ (only the gradSchemes block of
 fvSchemes differs from studies/core_refinement resp. core_refinement_SALSA_upwind) and,
 since they carry no blockMesh run, the blockMesh baseline of results/turbulentFlatPlate/SALSA
-resp. SALSA_upwind.  Needs boundary_layer/delta99.csv per run (bl_thickness.py); the
-cell-centroid profiles (prism_coverage cache) and cell sizes (_core_size cache) are
-extracted here.  Writes results/turbulentFlatPlate/comparison/grad_schemes/:
+resp. SALSA_upwind.  Reads only caches: boundary_layer/delta99.csv (bl_thickness.py),
+the cell-centroid profiles and cell sizes (prism_coverage.py) per run, i.e. run
+run_postpro.sh on each folder first.  Writes results/turbulentFlatPlate/comparison/grad_schemes/:
 
     grad_schemes.csv                 one row per run
     cf_error_vs_core.png             Cf error at x_ref (a) and L1 over the plate (b) over L_nom
@@ -21,7 +21,6 @@ extracted here.  Writes results/turbulentFlatPlate/comparison/grad_schemes/:
 faceLimited is in the table only: none of its runs met the stop criterion.
 """
 import csv
-import json
 import sys
 from pathlib import Path
 
@@ -96,17 +95,6 @@ def study_key(path):
     return None, None
 
 
-def extract_profiles(results):
-    manifest = json.loads((results / "study_manifest.json").read_text())
-    names = [c["run_dir"] for c in manifest["combos"] if c["approach"] != "blockMesh"
-             and pp.run_completed(results / "_rundata" / c["run_dir"])]
-    pvbatch, env = pp.find_pvbatch(), pp.pvbatch_env()
-    script_dir = Path(pcov.__file__).resolve().parent
-    pp.map_threads(lambda n: pcov.extract_cells(
-        results / "_rundata" / n, results / n / "boundary_layer" / pcov.CACHE_NAME,
-        pvbatch, env, script_dir), names, pp.pv_jobs())
-
-
 def nut_curve(run):
     """(x, integral of nu_t over 0 <= y <= NUT_TOP) along the plate, or None."""
     cache = Path(run["case"]).parent.parent / run["name"] / "boundary_layer" / pcov.CACHE_NAME
@@ -159,7 +147,6 @@ def load():
         sset, scheme = study_key(path)
         if scheme not in SCHEMES or not (path / "study_manifest.json").is_file():
             continue
-        extract_profiles(path)
         study_runs = an.load_runs(path, select=lambda c: c["approach"] != "blockMesh")
         an.metrics(study_runs, bases[sset], tmr)
         for r in study_runs:

@@ -1,7 +1,6 @@
 """
 dashboard.py – Static HTML results dashboard for the turbulentFlatPlate case.
-Adapted from the backwards_step_tut dashboard with the same lightbox, gallery,
-and log-rendering logic.  One gallery per summary/ subfolder (SUMMARY_SECTIONS
+One gallery per summary/ subfolder (SUMMARY_SECTIONS
 order, profiles per station), then the per-run plots, each image with its
 caption draft from _captions.py; also writes summary/CAPTIONS.md.
 """
@@ -30,7 +29,7 @@ SUMMARY_SECTIONS = (
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".svg", ".webp"}
 FIELD_WINDOWS = {"front": "leading edge", "": "whole domain and x = 1 m", "back": "outlet"}
 # ---------------------------------------------------------------------------
-# Lightbox  (identical to backwards_step_tut)
+# Lightbox
 # ---------------------------------------------------------------------------
 LIGHTBOX_CSS = """
 body.lightbox-open { overflow: hidden; }
@@ -455,6 +454,8 @@ th {{ color: var(--muted); font-weight: 650; background: #fbfcfd; }}
 # Entry point
 # ---------------------------------------------------------------------------
 def main():
+    if pp.skip_drawing("dashboard"):
+        return 0
     script_dir = Path(__file__).resolve().parent
     _, case_name, run_case_dir, _, results_root = pp.resolve_case_paths(script_dir)
     results_root.mkdir(parents=True, exist_ok=True)

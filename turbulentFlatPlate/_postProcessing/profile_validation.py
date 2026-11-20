@@ -392,6 +392,8 @@ def main():
     print("=" * 64)
     print(f"{case_name} - wall-normal profiles per station")
     print("=" * 64)
+    if pp.skip_drawing("profile figures"):
+        return 0
 
     val_dir = os.path.join(source_case_dir, "_validation_data")
     tmr = {"rstress": load_reference(val_dir, RSTRESS_REFERENCE),

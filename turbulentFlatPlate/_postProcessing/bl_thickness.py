@@ -56,10 +56,8 @@ def prism_stacks(manifest):
 def main():
     script_dir = Path(__file__).resolve().parent
     _, case_name, run_case_dir, _, results_root = pp.resolve_case_paths(script_dir)
-    pvbatch = pp.find_pvbatch()
+    pvbatch = pp.pvbatch_for("skipping boundary-layer thickness")
     if pvbatch is None:
-        print("[warn] ParaView pvbatch not found ($PARAVIEW_PVBATCH, PATH, "
-              "~/opt/ParaView-*) - skipping boundary-layer thickness")
         return 0
     runs = pp.solved_run_dirs(run_case_dir)
     if not runs:

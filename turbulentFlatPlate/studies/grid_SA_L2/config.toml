@@ -1,0 +1,15 @@
+# Grid convergence of stock SA, level L2 (1.1 mm on both sides of x = 0), mapped from the
+# converged L3 run of studies/grid_SA_coarse (overlay/system/mapFieldsSource).
+#
+# Run:   ./run_study.sh turbulentFlatPlate/studies/grid_SA_L2 --isolated
+
+models = ["SpalartAllmaras"]
+approach = "blockMesh"
+
+[params.blockMesh]
+gradingX = 30
+n_x = 210
+n_x_symmetry = 32
+n_y = 97
+firstLayerThickness = 2.0e-06
+dxSymmetryLE = 0.00111262

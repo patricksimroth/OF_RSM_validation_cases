@@ -10,9 +10,11 @@ Into results/<case>/<study>/summary/prism_coverage/:
       outer).  One line per stack height: the stack is fixed, the boundary
       layer grows past it.
 
-It also extracts the cell-centroid profiles every run needs for the delta*,
-theta and H figures of the study's analyze.py (_pv_cell_profiles.py via
-pvbatch), cached per run in results/<run>/boundary_layer/cell_profiles.npz.
+It also extracts, for the study's analyze.py, the cell-centroid profiles every
+run needs for the delta*, theta and H figures (_pv_cell_profiles.py via
+pvbatch, cached per run in results/<run>/boundary_layer/cell_profiles.npz) and
+the cell sizes of the prism runs for the measured core size (_core_size,
+boundary_layer/cell_sizes.npz), also when the study has no blockMesh run.
 Cell centroids, not ParaView's point data: the reader's cell-to-point filter
 averages neighbouring cells unweighted, which on differently stretched meshes
 faked +2.8 % at the wall between two runs whose wall shear agrees to 0.04 %.
@@ -40,6 +42,7 @@ import numpy as np
 
 from matplotlib.patches import Patch
 
+import _core_size as core_size
 import _pp_common as pp
 from cf_validation import cf_curve
 from _pp_common import ERROR_BASELINE
@@ -73,7 +76,7 @@ def extract_cells(run_dir, out_path, pvbatch, env, script_dir):
             and out_path.stat().st_mtime > max(script.stat().st_mtime, latest.stat().st_mtime)):
         return True
     if pvbatch is None:
-        return False
+        return out_path.is_file() and pp.use_stale([out_path], run_dir.name)
     foam = run_dir / "p.foam"
     foam.touch(exist_ok=True)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -119,27 +122,35 @@ def integrals(field):
     return out
 
 
-def load(run_case_dir, results_root, runs, index, script_dir):
-    """Per-run d99 / Cf / stack height, or (None, None) without a baseline."""
-    pvbatch = pp.find_pvbatch()
-    if pvbatch is None:
-        print("[warn] ParaView pvbatch not found - only cached cell profiles are used")
+def cache_of(results_root, name, cache_name=CACHE_NAME):
+    return Path(results_root) / name / "boundary_layer" / cache_name
+
+
+def extract(run_case_dir, results_root, runs, index, script_dir):
+    """Cell profiles of every run and cell sizes of the prism runs, cached;
+    {run: cell profiles available}."""
+    pvbatch = pp.pvbatch_for("only cached cell profiles and cell sizes are used")
     env = pp.pvbatch_env()
-
-    def cache_of(name):
-        return Path(results_root) / name / "boundary_layer" / CACHE_NAME
-
     available = dict(zip(runs, pp.map_threads(
-        lambda name: extract_cells(Path(run_case_dir) / name, cache_of(name), pvbatch, env,
-                                   script_dir),
+        lambda name: extract_cells(Path(run_case_dir) / name, cache_of(results_root, name),
+                                   pvbatch, env, script_dir),
         runs, pp.pv_jobs())))
+    prism = [n for n in runs if pp.stack_height(index[n]) and pp.wall_cell_size(index[n])]
+    core_size.extract_all([(Path(run_case_dir) / n,
+                            cache_of(results_root, n, core_size.CACHE_NAME)) for n in prism],
+                          pvbatch, env)
+    return available
+
+
+def load(run_case_dir, results_root, runs, index, available):
+    """Per-run d99 / Cf / stack height, or (None, None) without a baseline."""
     data = {}
     for name in runs:
         run_dir = Path(run_case_dir) / name
         if not available[name]:
             print(f"  [warn] no cell profiles for {name} - skipped")
             continue
-        field = dict(np.load(cache_of(name)))
+        field = dict(np.load(cache_of(results_root, name)))
         cx, cf = cf_curve(str(run_dir))
         if cx is None:
             print(f"  [warn] no Cf for {name} - skipped")
@@ -201,6 +212,9 @@ def main():
     index = pp.combo_index(manifest)
     completed, failed = pp.split_completed(run_case_dir, sorted(index))
     pp.warn_failed(failed, "the prism-coverage figure")
+    available = extract(run_case_dir, results_root, completed, index, script_dir)
+    if pp.skip_drawing("the prism-coverage figure"):
+        return 0
     approaches = sorted({index[n].get("approach") for n in completed
                          if (index[n].get("mesh") or {}).get("totalLayerThickness")
                          and index[n].get("approach") != ERROR_BASELINE})
@@ -208,7 +222,7 @@ def main():
         print(f"[info] need a {ERROR_BASELINE} run and at least one prism approach - nothing to do")
         return 0
     scales = pp.case_scales(Path(run_case_dir) / completed[0])
-    data, B = load(run_case_dir, results_root, completed, index, script_dir)
+    data, B = load(run_case_dir, results_root, completed, index, available)
     if data is None:
         print(f"[warn] no usable {ERROR_BASELINE} run - skipping the prism-coverage figure")
         return 0

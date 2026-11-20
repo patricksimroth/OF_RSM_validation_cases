@@ -368,6 +368,8 @@ def main():
     print("=" * 64)
     print(f"{case_name} – Cf validation (TMR reference)")
     print("=" * 64)
+    if pp.skip_drawing("wall-metrics tables"):
+        return 0
     print(f"run_case_dir   : {run_case_dir}")
     print(f"source_case_dir: {source_case_dir}")
     print(f"results_root   : {results_root}")

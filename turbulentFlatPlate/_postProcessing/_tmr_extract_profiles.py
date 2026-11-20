@@ -46,7 +46,7 @@ import numpy as np
 import _pp_common as pp
 
 # Wall-normal sampling stations of base_case/system/sampleUyPlus.
-STATIONS = (0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 1.95)
+STATIONS = (0.2, 0.4, 0.6, 0.8, 0.97008, 1.0, 1.2, 1.4, 1.6, 1.8, 1.95)
 
 # Ordered-zone shape of both dumps (cells of the finest 545 x 385 node grid).
 NI, NJ = 544, 384

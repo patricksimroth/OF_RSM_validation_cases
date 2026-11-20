@@ -153,6 +153,8 @@ def extract(run_dir, latest, src_dir, heights, interpolate):
     key = cache_key(src_dir, balance_dict("", heights, interpolate, u_inf, p_inf))
     if pp.outputs_fresh(stamp, [out], pp.run_data_inputs(run_dir, latest), key):
         return out
+    if not pp.extracting():
+        return out if pp.use_stale([out], run_dir.name) else None
     lib = Path(src_dir) / FUNCTION_OBJECT / "lib" / f"lib{FUNCTION_OBJECT}.so"
     if not lib.is_file():
         print(f"  [warn] {lib} missing - build it with `wmake libso` in its src dir")
@@ -469,6 +471,8 @@ def main():
         return name, (read_balance(path) if path else None)
 
     raw = dict(pp.map_threads(work, jobs, pp.pv_jobs()))
+    if pp.skip_drawing("balance figures and table"):
+        return 0
 
     x_edges = np.arange(X_RANGE[0], X_RANGE[1] + 0.5 * X_STEP, X_STEP)
     x_mid = 0.5 * (x_edges[1:] + x_edges[:-1])

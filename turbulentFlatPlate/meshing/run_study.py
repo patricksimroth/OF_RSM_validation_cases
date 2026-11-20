@@ -70,6 +70,9 @@ def parse_args(argv):
     parser.add_argument("--no-build", action="store_true",
                         help="skip the wmake of the src/ libraries (the study then "
                              "runs against whatever .so is already built)")
+    parser.add_argument("--no-postpro", action="store_true",
+                        help="skip the _postProcessing/ scripts (run_postpro.sh can draw "
+                             "them later from the archived _rundata/)")
     parser.add_argument("--isolated", action="store_true",
                         help="run in run/<case>__<study> with its own lock instead "
                              "of run/<case>, so several studies can run at once")
@@ -355,7 +358,8 @@ def _run_study(args, case_name, run_name, study_name, study_dir, approaches,
         else:
             print(f"  [done] {entry['run_dir']} in {elapsed:.0f}s")
 
-    postproc_failed = run_postproc(CASE_DIR, run_case_dir, args.isolated)
+    postproc_failed = ([] if args.no_postpro
+                       else run_postproc(CASE_DIR, run_case_dir, args.isolated))
 
     # run/<case> is wiped by the next study, so the figures above would become
     # unreproducible the moment another study starts.  Archive what the

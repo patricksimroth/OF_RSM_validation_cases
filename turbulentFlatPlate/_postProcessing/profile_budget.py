@@ -238,6 +238,8 @@ def extract(run_dir, latest, src_dir, stations):
     outputs = sorted(cache.glob("budget*/*/*.csv")) + sorted(cache.glob(f"{STRIP_PREFIX}*/*/*.csv"))
     if pp.outputs_fresh(stamp, outputs, pp.run_data_inputs(run_dir, latest), key):
         return cache
+    if not pp.extracting():
+        return cache if pp.use_stale(outputs, Path(run_dir).name) else None
     lib = Path(src_dir) / "turbulenceBudget" / "lib" / "libturbulenceBudget.so"
     if not lib.is_file():
         print(f"  [warn] {lib} missing - build it with `wmake libso` in its src dir")
@@ -679,8 +681,11 @@ def main():
         run, latest = item
         return run.name, extract(run, latest, src_dir, stations)
 
+    extracted = pp.map_threads(work, solved, pp.pv_jobs())
+    if pp.skip_drawing("budget figures"):
+        return 0
     budgets, strips = {}, {}
-    for name, cache in pp.map_threads(work, solved, pp.pv_jobs()):
+    for name, cache in extracted:
         if cache is None:
             continue
         budgets[name] = read_budget(cache)

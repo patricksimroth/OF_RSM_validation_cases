@@ -1,0 +1,17 @@
+# Grid convergence of stock SA on the blockMesh reference family (report Section 3.3.1).
+# L1 = the reference mesh (n_x 420, n_x_symmetry 64, n_y 193, 0.56 mm on both sides of
+# x = 0); each coarser level halves n_x, n_x_symmetry and n_y and doubles the first cell,
+# with the upstream block matched to the plate's first cell.  L4 and L3 start from
+# uniform fields; L2 (studies/grid_SA_L2) and L1 (studies/grid_SA_L1) are mapped on.
+#
+# Run:   ./run_study.sh turbulentFlatPlate/studies/grid_SA_coarse --isolated
+
+models = ["SpalartAllmaras"]
+approach = "blockMesh"
+
+[params.blockMesh]
+gradingX = 30
+sets = [
+    { n_x = 53, n_x_symmetry = 8, n_y = 25, firstLayerThickness = 8.0e-06, dxSymmetryLE = 0.004357001 },
+    { n_x = 105, n_x_symmetry = 16, n_y = 49, firstLayerThickness = 4.0e-06, dxSymmetryLE = 0.002216495 },
+]

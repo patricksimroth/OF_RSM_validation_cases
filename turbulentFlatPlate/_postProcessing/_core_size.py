@@ -10,8 +10,8 @@ before the core coarsens away from the wall.  It measures what the nominal
 size hides: cell shape (a triangle with edge a has 0.43 a^2, a dual polygon
 ~0.87 a^2) and stacks whose top lies above the finest refinement band.
 
-Cell centroids and areas come from _pv_cell_sizes.py (pvbatch), cached per run
-in results/<study>/<run>/boundary_layer/cell_sizes.npz.
+Cell centroids and areas come from _pv_cell_sizes.py (pvbatch), extracted by
+prism_coverage.py and cached per run in results/<study>/<run>/boundary_layer/cell_sizes.npz.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def extract(run_dir, out_path, pvbatch, env):
             and out_path.stat().st_mtime > max(script.stat().st_mtime, mesh.stat().st_mtime)):
         return True
     if pvbatch is None:
-        return False
+        return out_path.is_file() and pp.use_stale([out_path], run_dir.name)
     foam = run_dir / "p.foam"
     foam.touch(exist_ok=True)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -57,12 +57,8 @@ def extract(run_dir, out_path, pvbatch, env):
     return ok
 
 
-def extract_all(pairs):
+def extract_all(pairs, pvbatch, env):
     """extract() for (run_dir, cache) pairs, PP_PV_JOBS at a time."""
-    pvbatch = pp.find_pvbatch()
-    if pvbatch is None:
-        print("[warn] ParaView pvbatch not found - only cached cell sizes are used")
-    env = pp.pvbatch_env()
     return pp.map_threads(lambda p: extract(p[0], p[1], pvbatch, env), pairs, pp.pv_jobs())
 
 
