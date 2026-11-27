@@ -48,9 +48,12 @@ boundaryField
     // exactly, per face, whatever the local first-layer thickness.  beta1 is
     // used ONLY in that expression (omegaWallFunctionFvPatchScalarField.C:222),
     // not in the turbulence model itself.
-    // `blending stepwise` (the default) picks the viscous branch below
-    // y+ = y+lam, which is where this mesh sits (y+ ~ 0.1).  The previous
-    // `blended true` is not a v2512 keyword and was silently ignored.
+    // `blending stepwise` picks the viscous branch below y+ = y+lam, which is
+    // where this mesh sits (y+ ~ 0.1).  It must be set explicitly: without the
+    // keyword v2512's omegaWallFunction uses `binomial` (n = 2), which blends
+    // the viscous and log values and writes the log-law G into the wall cells.
+    // The previous `blended true` is not a v2512 keyword and was silently
+    // ignored.
     bottomWall
     {
         type            omegaWallFunction;
