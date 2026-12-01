@@ -13,7 +13,7 @@ Into results/<case>/<study>/summary/prism_coverage/:
 It also extracts, for the study's analyze.py, the cell-centroid profiles every
 run needs for the delta*, theta and H figures (_pv_cell_profiles.py via
 pvbatch, cached per run in results/<run>/boundary_layer/cell_profiles.npz) and
-the cell sizes of the prism runs for the measured core size (_core_size,
+the cell sizes of the prism runs for the core-cell check (_core_size,
 boundary_layer/cell_sizes.npz), also when the study has no blockMesh run.
 Cell centroids, not ParaView's point data: the reader's cell-to-point filter
 averages neighbouring cells unweighted, which on differently stretched meshes

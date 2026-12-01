@@ -28,9 +28,11 @@ nPrisms) and the nominal wall core cell size L_nom/delta_mean, with u_tau the an
 composite-profile value (_bl_theory) at the trailing edge x = 2 m and delta_mean the
 analytical delta99 averaged over the plate: constants for every run and study
 (_pp_common.flow_scales).  error_vs_core puts every stack on one axis with
-L* = L_core/delta_mean * phi, phi = <(delta - h)+>/delta_mean, L_core the core cell
-size measured next to the stack (_core_size, extracted by prism_coverage.py into
-results/<study>/<run>/boundary_layer/cell_sizes.npz).  Along-plate figures use
+L* = L_core/delta_mean * phi, phi = <(delta - h)+>/delta_mean, L_core the distance
+between neighbouring core cell centres of the ideal cell with wall face L_nom
+(_pp_common.core_cell_size).  The cells next to the stack (_core_size, extracted by
+prism_coverage.py into results/<study>/<run>/boundary_layer/cell_sizes.npz) are checked
+against that ideal cell.  Along-plate figures use
 x/delta_mean as abscissa.  x_crit is where the
 analytical delta99 reaches the stack height h.
 
@@ -70,6 +72,7 @@ INK, MUTED, GRID = pp.INK, pp.MUTED, "#e4e3df"
 MODEL_LABELS = pp.MODEL_LABELS
 RE_PER_M = 69.4 / 1.38801e-5
 XCRIT = r"$x_\mathrm{crit}$"
+CORE_AREA_TOLERANCE = 0.05
 DELTA_MEAN = None
 SCALES = None
 HSTACK = {}
@@ -172,6 +175,7 @@ def load_runs(results, select=None):
             "name": combo["run_dir"], "approach": combo["approach"],
             "nPrisms": n, "h_plus": pp.h_plus(combo, scales),
             "dx_norm": pp.dx_norm(combo, scales), "h_stack": pp.stack_height(combo),
+            "l_core": pp.core_cell_size(combo),
             "phi": (pp.outgrown_fraction(pp.stack_height(combo), scales)
                     if pp.stack_height(combo) else None),
             "size": size, "scale": size / BASE_SIZE if size else None,
@@ -191,19 +195,23 @@ def load_runs(results, select=None):
 
 
 def measure_core(runs, results):
-    """Measured core cell size next to the stack (_core_size) and L* from it."""
-    prism = [r for r in runs if r["h_stack"] and r["size"]]
-    caches = {r["name"]: results / r["name"] / "boundary_layer" / core_size.CACHE_NAME
-              for r in prism}
+    """L* from L_core (pp.core_cell_size); warns where the cells next to the stack
+    (_core_size) differ from the ideal cell by more than CORE_AREA_TOLERANCE."""
     for r in runs:
-        m = (core_size.measure(caches[r["name"]], r["h_stack"], r["size"])
-             if r["name"] in caches else None)
-        if r["name"] in caches and m is None:
-            print(f"  [warn] {r['name']}: no measured core cell size (run prism_coverage.py), "
-                  f"L* left empty")
-        r["l_core"] = m["l_core"] if m else None
-        r["l_core_norm"] = m["l_core"] / SCALES["delta_mean"] if m else None
-        r["l_star"] = r["l_core_norm"] * r["phi"] if m else None
+        r["l_core_norm"] = r["l_core"] / SCALES["delta_mean"] if r["l_core"] else None
+        r["l_star"] = (r["l_core_norm"] * r["phi"]
+                       if r["l_core_norm"] and r["phi"] is not None else None)
+        ideal = pp.ideal_sqrt_area(r["approach"], r["size"])
+        if ideal is None or not r["h_stack"]:
+            continue
+        m = core_size.measure(results / r["name"] / "boundary_layer" / core_size.CACHE_NAME,
+                              r["h_stack"], r["size"])
+        if m is None:
+            print(f"  [warn] {r['name']}: no cell sizes (run prism_coverage.py), "
+                  f"core cells not checked")
+        elif abs(m["sqrt_area"] / ideal - 1.0) > CORE_AREA_TOLERANCE:
+            print(f"  [warn] {r['name']}: cells next to the stack are "
+                  f"{m['sqrt_area'] / ideal:.2f} x the ideal core cell, L_core does not hold")
 
 
 def plate_error(run, base):

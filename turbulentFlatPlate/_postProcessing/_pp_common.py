@@ -655,7 +655,7 @@ def swept_keys(combos):
 #                                          (replaces wallLevel, wallCellSize, ...)
 # and figures that put every stack on one axis by
 #   L* = (L_core/delta_mean) * phi,  phi = <(delta - h)+> / delta_mean
-# (L_core: core cell size measured next to the stack, _core_size.py;
+# (L_core: distance between neighbouring core cell centres, from L_nom, core_cell_size;
 # phi: outgrown fraction of the mean boundary layer, 0 if it never leaves the stack).
 # Along the plate x/delta_mean.  u_tau and delta_mean are ANALYTICAL (_bl_theory
 # composite profile + momentum integral): u_tau at NORM_STATION, delta_mean =
@@ -834,6 +834,31 @@ def wall_cell_size(combo):
             return mesh["backgroundCellSize"] * math.sqrt(2.0) / 2 ** mesh["wallLevel"]
         return None
     return params.get("wallCellSize")
+
+
+# Ideal core cell of each approach whose wall face (the streamwise length of a
+# prism cell) is L_nom: square (snappy), square at 45 deg with the wall face as
+# its diagonal (snappy45), equilateral triangle (gmshTri), regular hexagon of the
+# dual triangulation, centred on the triangle vertices (gmshHex).
+CORE_SPACING = {"snappy": 1.0, "snappy45": 1.0 / math.sqrt(2.0),
+                "gmshTri": 1.0 / math.sqrt(3.0), "gmshHex": 1.0}
+CORE_SQRT_AREA = {"snappy": 1.0, "snappy45": 1.0 / math.sqrt(2.0),
+                  "gmshTri": math.sqrt(math.sqrt(3.0) / 4.0),
+                  "gmshHex": math.sqrt(math.sqrt(3.0) / 2.0)}
+
+
+def core_cell_size(combo):
+    """L_core [m]: distance between the centres of two neighbouring ideal core
+    cells (CORE_SPACING x L_nom), or None (blockMesh)."""
+    combo = combo or {}
+    size, factor = wall_cell_size(combo), CORE_SPACING.get(combo.get("approach"))
+    return None if size is None or factor is None else factor * size
+
+
+def ideal_sqrt_area(approach, size):
+    """Square root of the area of the ideal core cell with wall face size [m]."""
+    factor = CORE_SQRT_AREA.get(approach)
+    return None if size is None or factor is None else factor * size
 
 
 # ---------------------------------------------------------------------------

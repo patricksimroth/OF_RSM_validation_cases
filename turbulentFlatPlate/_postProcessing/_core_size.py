@@ -1,6 +1,7 @@
-"""Measured core cell size next to the prism stack.
+"""Size of the core cells next to the prism stack, the check of the ideal core
+cell behind L_core (_pp_common.core_cell_size, analyze.measure_core).
 
-L_core = sqrt(median 2D cell area) of the core cells whose centroid lies in the
+sqrt(median 2D cell area) of the core cells whose centroid lies in the
 band h + GAP * L_nom <= y <= h + (GAP + WIDTH) * L_nom over X_RANGE, with h the
 prism-stack height and L_nom the nominal wall core cell size
 (_pp_common.wall_cell_size).  The gap skips the first core row, whose cells are
@@ -63,7 +64,7 @@ def extract_all(pairs, pvbatch, env):
 
 
 def measure(cache, h, l_nom):
-    """{l_core, n, area_median, area_mean, band} of one run, or None."""
+    """{sqrt_area, n, area_median, area_mean, band} of one run, or None."""
     cache = Path(cache)
     if not cache.is_file() or not h or not l_nom:
         return None
@@ -73,6 +74,6 @@ def measure(cache, h, l_nom):
     if not sel.any():
         return None
     area = cells["area"][sel]
-    return {"l_core": float(np.sqrt(np.median(area))), "n": int(sel.sum()),
+    return {"sqrt_area": float(np.sqrt(np.median(area))), "n": int(sel.sum()),
             "area_median": float(np.median(area)), "area_mean": float(area.mean()),
             "band": band}

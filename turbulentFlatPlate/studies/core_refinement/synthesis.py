@@ -8,6 +8,8 @@ results/turbulentFlatPlate/comparison/synthesis/:
 
     cf_l1_error_map.png             L1 Cf error (no cancellation) of every run, one matrix per study
     cf_l1_error_vs_lstar.png        L1 Cf error over L* (every stack on one axis), per study
+    cf_l1_error_vs_lcore_h.png      the same over L_core/h (h: prism-stack height)
+    cf_l1_error_vs_lcore_delta.png  the same over L_core/delta_mean
     cd_error_scheme_effect.png      upwind vs base error, per model
     cd_error_model_effect.png       SSG/LRR vs SALSA error, per scheme set
     cd_error_factor_effects.png     change in error when one factor changes, per regime
@@ -22,7 +24,7 @@ the figures follow the report style of _pp_common: no titles).
 Runs are labelled by h+ (prism-stack height in wall units, analytical u_tau at the
 trailing edge) and L_nom/delta_mean (nominal wall core cell size over the
 plate-averaged analytical delta99), and placed on one axis by L* = L_core/delta_mean * phi
-with the core cell size measured next to the stack (analyze.measure_core), read from the h_plus / dx_norm / l_star columns of
+with L_core the distance between neighbouring core cell centres (_pp_common.core_cell_size), read from the h_plus / dx_norm / l_star columns of
 comparison.csv.
 """
 import csv
@@ -88,6 +90,15 @@ CAPTIONS = {
         " normalised core cell size $L^*$, one panel per study. Colours: mesh approach;"
         " markers: prism-stack height $h^+$; lines join the core sizes of one approach and"
         " stack. " + caps.LSTAR,
+    "cf_l1_error_vs_lcore_h.png":
+        "L1 deviation $\\varepsilon_{L1}$ (as cf_l1_error_map.png) of every run over the core"
+        " cell size relative to the prism-stack height, $L_\\mathrm{core}/h$, one panel per"
+        " study. Colours, markers and lines as cf_l1_error_vs_lstar.png. " + caps.LCORE,
+    "cf_l1_error_vs_lcore_delta.png":
+        "L1 deviation $\\varepsilon_{L1}$ (as cf_l1_error_map.png) of every run over the core"
+        " cell size relative to the plate-averaged analytical boundary-layer thickness,"
+        " $L_\\mathrm{core}/\\bar\\delta$, one panel per study. Colours, markers and lines as"
+        " cf_l1_error_vs_lstar.png. " + caps.LCORE,
     "cd_error_scheme_effect.png":
         "$\\varepsilon_{C_D}$ with first-order upwind against base convection schemes, per"
         " model; colours: mesh approach; markers: prism-stack height $h^+$; marker size grows"
@@ -126,7 +137,8 @@ def load_rows():
     with open(COMP / "comparison.csv") as f:
         for r in csv.DictReader(f):
             for k in ("cd", "cd_err", "cd_err_total", "err_rms", "err_l1", "err_station", "err_tmr",
-                      "cf_station", "size", "h_plus", "dx_norm", "phi", "l_star"):
+                      "cf_station", "size", "h_plus", "dx_norm", "phi", "l_star", "l_core",
+                      "l_core_norm"):
                 r[k] = float(r[k]) if r[k] not in ("", "None") else None
             r["nPrisms"] = int(r["nPrisms"]) if r["nPrisms"] not in ("", "None") else None
             r["iters"] = int(r["iters"])
@@ -213,15 +225,21 @@ def fig_error_map(rows, path):
     plt.close(fig)
 
 
-def fig_l1_vs_lstar(rows, path):
+def l_core_over_h(r):
+    if not (r["l_core"] and r["h_plus"]):
+        return None
+    return r["l_core"] / (r["h_plus"] * SCALES["nu"] / SCALES["u_tau"])
+
+
+def fig_l1_vs_core(rows, path, value, xlabel):
     fig, axes = plt.subplots(2, 2, figsize=(W, 5.4), sharex=True, sharey=True)
     for ax, (study, _, _) in zip(axes.flat, STUDIES):
         for a in APPROACHES:
             for n in NS:
                 pts = [get(rows, study, a, n, s) for s in SIZES]
-                pts = [r for r in pts if r and r["l_star"] and r["err_l1"]]
+                pts = [r for r in pts if r and value(r) and r["err_l1"]]
                 if pts:
-                    ax.plot([r["l_star"] for r in pts], [r["err_l1"] for r in pts],
+                    ax.plot([value(r) for r in pts], [r["err_l1"] for r in pts],
                             color=APP_COLORS[a], marker=N_MARKERS[n], markersize=4,
                             markeredgecolor="white", markeredgewidth=0.4, linewidth=1.0)
         ax.set_xscale("log")
@@ -230,7 +248,7 @@ def fig_l1_vs_lstar(rows, path):
         an.pp.plain_log_axis(ax, "x")
         ax.set_title(LABEL[study])
     for ax in axes[1]:
-        ax.set_xlabel(an.pp.LSTAR_SYMBOL)
+        ax.set_xlabel(xlabel)
     for ax in axes[:, 0]:
         ax.set_ylabel(r"$\varepsilon_{L1}$ [%]")
     handles = [an.pp.line_handle(a, APP_COLORS[a]) for a in APPROACHES]
@@ -453,14 +471,14 @@ def fig_iterations(rows, path):
     plt.close(fig)
 
 
-def write_captions(rows):
+def write_captions():
     lines = ["# Figure captions", "",
              "Caption drafts for the comparison figures (written by synthesis.py from the",
              "CAPTIONS of compare.py, synthesis.py and timing.py; the figures carry no titles).",
              "$h^+ = h u_\\tau/\\nu$ (h: prism-stack height) uses the analytical $u_\\tau$ of"
              " the composite boundary-layer profile at x = 2 m; x and the nominal wall core"
              " cell size $L_\\mathrm{nom}$ are divided by $\\bar\\delta$, the analytical"
-             " $\\delta_{99}$ averaged over the plate." + caps.core_note(caps.core_factors(rows)) + " "
+             " $\\delta_{99}$ averaged over the plate. "
              + caps.LSTAR, ""]
     for folder, captions in (("", cmp.CAPTIONS), ("synthesis/", CAPTIONS),
                              ("timing/", tim.CAPTIONS)):
@@ -494,7 +512,12 @@ def main():
             stale.unlink()
     rows = load_rows()
     fig_error_map(rows, OUT / "cf_l1_error_map.png")
-    fig_l1_vs_lstar(rows, OUT / "cf_l1_error_vs_lstar.png")
+    fig_l1_vs_core(rows, OUT / "cf_l1_error_vs_lstar.png", lambda r: r["l_star"],
+                   an.pp.LSTAR_SYMBOL)
+    fig_l1_vs_core(rows, OUT / "cf_l1_error_vs_lcore_h.png", l_core_over_h,
+                   r"$L_\mathrm{core}/h$")
+    fig_l1_vs_core(rows, OUT / "cf_l1_error_vs_lcore_delta.png", lambda r: r["l_core_norm"],
+                   r"$L_\mathrm{core}/\bar\delta$")
     paired_scatter(rows, [("SALSA", "SALSA_upwind", "SALSA"),
                           ("SSGLRR", "SSGLRR_upwind", "SSG/LRR")],
                    EPS_CD + ", base", EPS_CD + ", upwind",
@@ -519,7 +542,7 @@ def main():
     fig_along_plate([s for s in studies if s], OUT / "cf_error_along_plate_finest.png")
     fig_iterations(rows, OUT / "iterations.png")
     regime_table(rows, OUT / "regime_table.csv")
-    write_captions(rows)
+    write_captions()
     print(f"wrote {OUT}")
 
 

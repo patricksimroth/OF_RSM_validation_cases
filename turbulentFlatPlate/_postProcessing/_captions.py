@@ -12,10 +12,8 @@ context: model, schemes, norm (see study_context()).
 """
 from __future__ import annotations
 
-import csv
 import json
 import re
-import statistics
 from pathlib import Path
 
 import _pp_common as pp
@@ -71,32 +69,15 @@ LSTAR = ("$L^* = (L_\\mathrm{core}/\\bar\\delta)\\,\\langle(\\delta - h)^+\\rang
          " core cell size times the plate-averaged fraction of the analytical boundary"
          " layer above the stack top, $\\langle(\\delta - h)^+\\rangle = A_\\mathrm{out}/L$ with"
          " $A_\\mathrm{out}$ the area between $\\delta(x)$ and the stack height h over the"
-         " plate of length L. $L_\\mathrm{core}$ is measured on the mesh: square root of the"
-         " median cell area of the core cells with centroids between $h + L_\\mathrm{nom}$ and"
-         " $h + 3L_\\mathrm{nom}$ above the wall over 0.1 m $\\le x \\le$ 1.95 m"
-         " ($L_\\mathrm{nom}$: nominal wall core cell size; the first core row, built on the"
-         " prism top, is skipped).")
-
-
-def core_factors(rows):
-    """Median measured/nominal core cell size per approach, from summary/comparison CSV rows."""
-    ratios = {}
-    for r in rows:
-        try:
-            ratios.setdefault(r["approach"], []).append(float(r["l_core"]) / float(r["size"]))
-        except (KeyError, TypeError, ValueError, ZeroDivisionError):
-            continue
-    return {a: statistics.median(v) for a, v in ratios.items() if v}
-
-
-def core_note(factors):
-    """Caption sentence: measured core cell size per approach as a multiple of L_nom."""
-    if not factors:
-        return ""
-    order = [a for a in pp.APPROACHES if a in factors]
-    parts = ", ".join(f"{factors[a]:.2f} ({a})" for a in order)
-    return (" The core cell size measured next to the stack (see $L^*$) is"
-            f" $L_\\mathrm{{core}} = c\\,L_\\mathrm{{nom}}$ with c = {parts}.")
+         " plate of length L. ")
+LCORE = ("$L_\\mathrm{core}$ is the distance between the centres of two neighbouring core"
+         " cells, derived from the nominal wall core cell size $L_\\mathrm{nom}$ (the"
+         " streamwise length of the prism cells) for the ideal cell of each approach:"
+         " $L_\\mathrm{core} = L_\\mathrm{nom}$ for snappy (square) and gmshHex (regular"
+         " hexagon of the dual triangulation), $L_\\mathrm{nom}/\\sqrt{2}$ for snappy45 (square"
+         " at 45$^\\circ$ whose diagonal is the wall face) and $L_\\mathrm{nom}/\\sqrt{3}$ for"
+         " gmshTri (equilateral triangle).")
+LSTAR += LCORE
 
 
 ERROR = "$\\varepsilon_q = (q - q_\\mathrm{blockMesh})/q_\\mathrm{blockMesh}$"
@@ -122,17 +103,11 @@ def study_context(results_root):
     for run in sorted((root / "_rundata").glob("*__blockMesh*")):
         scales = pp.case_scales(run)
         break
-    rows = []
-    table = root / pp.SUMMARY_DIR / "tables" / "summary.csv"
-    if table.is_file():
-        with open(table, newline="") as f:
-            rows = list(csv.DictReader(f))
     norm = (f"$h^+ = h u_\\tau/\\nu$ (h: prism-stack height) uses the analytical $u_\\tau$ ="
             f" {scales['u_tau']:.3f} m/s of the composite boundary-layer profile at"
             f" x = {scales['station']:g} m; x and the nominal wall core cell size"
             f" $L_\\mathrm{{nom}}$ are divided by $\\bar\\delta$ = {1e3 * scales['delta_mean']:.2f}"
-            f" mm, the analytical $\\delta_{{99}}$ averaged over the plate."
-            f"{core_note(core_factors(rows))}")
+            f" mm, the analytical $\\delta_{{99}}$ averaged over the plate.")
     return {"model": ", ".join(MODEL_NAMES.get(m, m) for m in models) or "all runs",
             "schemes": SCHEMES[pp.study_schemes(root)], "norm": norm}
 
