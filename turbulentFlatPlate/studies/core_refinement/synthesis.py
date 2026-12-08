@@ -18,6 +18,8 @@ results/turbulentFlatPlate/comparison/synthesis/:
     cf_error_along_plate_finest.png Cf error along the plate at the finest core
     iterations.png                  iterations to the stop / cap
     factor_effects.csv, regime_table.csv
+The figures in the report (cf_l1_error_map, cf_error_along_plate_finest) are also written as
+PDF to documentation/report_latex/bilder/sensitivity_<name>.pdf.
 and comparison/CAPTIONS.md (caption drafts of these, compare.py's and timing.py's figures;
 the figures follow the report style of _pp_common: no titles).
 
@@ -49,6 +51,7 @@ import _captions as caps  # noqa: E402
 RESULTS = an.ROOT / "results" / "turbulentFlatPlate"
 COMP = RESULTS / "comparison"
 OUT = COMP / "synthesis"
+BILDER = an.ROOT / "documentation" / "report_latex" / "bilder"
 STUDIES = [
     ("SALSA", "SALSA", "base"),
     ("SALSA_upwind", "SALSA", "upwind"),
@@ -123,20 +126,21 @@ CAPTIONS = {
     "cf_error_along_plate_finest.png":
         "$\\varepsilon_{C_f}$ along the plate at the finest core ($L_\\mathrm{nom}/\\bar\\delta$ ="
         f" {FINEST_DXN}). Rows: prism-stack height $h^+$; columns: mesh approach. " + STYLE_NOTE +
-        " Dotted verticals: $x_\\mathrm{crit}$, where $\\delta_{99}$ of blockMesh reaches the"
-        " stack height. SSG/LRR, base schemes, gmshHex at $h^+$ = 2637 had not settled at the"
+        " Dotted verticals: $x_\\mathrm{crit}$, where the analytical $\\delta_{99}$ reaches"
+        " the stack height. SSG/LRR, base schemes, gmshHex at $h^+$ = 2637 had not settled at the"
         " stop ($C_f$ drift 0.3 % per 300 iterations).",
     "iterations.png":
         "Iterations to the stop criterion (8000 = cap) for blockMesh (bars) and over the wall"
         " core cell size per mesh approach. Markers: prism-stack height $h^+$. " + STYLE_NOTE,
 }
+CAPTIONS = {name: f"{text} {cmp.REFERENCE}" for name, text in CAPTIONS.items()}
 
 
 def load_rows():
     rows = []
     with open(COMP / "comparison.csv") as f:
         for r in csv.DictReader(f):
-            for k in ("cd", "cd_err", "cd_err_total", "err_rms", "err_l1", "err_station", "err_tmr",
+            for k in ("cd", "cd_err", "cd_err_total", "err_l1", "err_station", "err_tmr",
                       "cf_station", "size", "h_plus", "dx_norm", "phi", "l_star", "l_core",
                       "l_core_norm"):
                 r[k] = float(r[k]) if r[k] not in ("", "None") else None
@@ -327,7 +331,7 @@ def fig_factor_effects(eff, path):
     fig, axes = plt.subplots(1, 3, figsize=(W, 3.0), sharey=True)
     colors = {"topology": "#2a78d6", "core size (halving)": "#1baf7a", "schemes": "#eb6834",
               "model": "#6250d6"}
-    names = {"topology": "approach", "core size (halving)": r"$L_\mathrm{nom}/2$",
+    names = {"topology": "approach", "core size (halving)": r"$L_{nom}/2$",
              "schemes": "schemes", "model": "model"}
     rng = np.random.default_rng(1)
     for ax, n in zip(axes, NS):
@@ -404,7 +408,7 @@ def fig_tmr(rows, path):
 
 def fig_along_plate(studies, path):
     fig, axes = an.pp.grid_figure(2, N_APP, sharex=True)
-    dl = an.DELTA_MEAN
+    dl = an.X_UNIT
     for i, n in enumerate((40, 50)):
         for j, a in enumerate(APPROACHES):
             ax = axes[i][j]
@@ -417,10 +421,9 @@ def fig_along_plate(studies, path):
                 k = an.pp.study_schemes(RESULTS / sd["name"])
                 ax.plot(grid / dl, err, color=STUDY_COLORS[sd["name"]], linestyle=STUDY_LS[k],
                         linewidth=1.0)
-                xc = r.get("x_crit")
-                if xc:
-                    ax.axvline(xc / dl, color=STUDY_COLORS[sd["name"]], linestyle=":",
-                               linewidth=0.8)
+            xc = an.x_crit_an(an.stack(n))
+            if xc and an.PLATE[0] <= xc <= an.PLATE[1]:
+                ax.axvline(xc / dl, color=INK, linestyle=":", linewidth=1.0)
             ax.axhline(0, color=MUTED, linewidth=0.7)
             ax.set_xlim(an.PLATE[0] / dl, an.PLATE[1] / dl)
     an.pp.label_grid(axes, [hp(n) for n in (40, 50)], APPROACHES, an.pp.error_label("cf"),
@@ -428,7 +431,7 @@ def fig_along_plate(studies, path):
     handles = [an.pp.line_handle(LABEL[sd["name"]], STUDY_COLORS[sd["name"]],
                                  STUDY_LS[an.pp.study_schemes(RESULTS / sd["name"])])
                for sd in studies]
-    handles.append(an.pp.line_handle(an.XCRIT, MUTED, ":"))
+    handles.append(an.pp.line_handle(an.XCRIT, INK, ":"))
     rect = an.pp.legend_below(fig, handles, ncol=5)
     fig.tight_layout(rect=rect, h_pad=0.6, w_pad=0.4)
     fig.savefig(path)
@@ -476,8 +479,8 @@ def write_captions():
              "Caption drafts for the comparison figures (written by synthesis.py from the",
              "CAPTIONS of compare.py, synthesis.py and timing.py; the figures carry no titles).",
              "$h^+ = h u_\\tau/\\nu$ (h: prism-stack height) uses the analytical $u_\\tau$ of"
-             " the composite boundary-layer profile at x = 2 m; x and the nominal wall core"
-             " cell size $L_\\mathrm{nom}$ are divided by $\\bar\\delta$, the analytical"
+             " the composite boundary-layer profile at x = 2 m; $Re_x = U_\\infty x/\\nu$;"
+             " the nominal wall core cell size $L_\\mathrm{nom}$ is divided by $\\bar\\delta$, the analytical"
              " $\\delta_{99}$ averaged over the plate. "
              + caps.LSTAR, ""]
     for folder, captions in (("", cmp.CAPTIONS), ("synthesis/", CAPTIONS),
@@ -488,7 +491,7 @@ def write_captions():
 
 
 def regime_table(rows, path):
-    keys = ["study", "nPrisms", "h_plus", "approach", "err_5mm", "err_0.625mm", "rms_0.625mm",
+    keys = ["study", "nPrisms", "h_plus", "approach", "err_5mm", "err_0.625mm", "l1_0.625mm",
             "capped"]
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
@@ -502,7 +505,11 @@ def regime_table(rows, path):
                     capped = sum(not (get(rows, st, a, n, s) or {"converged": False})["converged"]
                                  for s in SIZES)
                     w.writerow([st, n, f"{HP.get(n, float('nan')):.0f}", a, f"{r5['cd_err']:.3f}", f"{r0['cd_err']:.3f}",
-                                f"{r0['err_rms']:.3f}", capped])
+                                f"{r0['err_l1']:.3f}", capped])
+
+
+def report_paths(name):
+    return [OUT / f"{name}.png"] + ([BILDER / f"sensitivity_{name}.pdf"] if BILDER.is_dir() else [])
 
 
 def main():
@@ -511,13 +518,14 @@ def main():
         for stale in OUT.glob(pattern):
             stale.unlink()
     rows = load_rows()
-    fig_error_map(rows, OUT / "cf_l1_error_map.png")
+    for path in report_paths("cf_l1_error_map"):
+        fig_error_map(rows, path)
     fig_l1_vs_core(rows, OUT / "cf_l1_error_vs_lstar.png", lambda r: r["l_star"],
                    an.pp.LSTAR_SYMBOL)
     fig_l1_vs_core(rows, OUT / "cf_l1_error_vs_lcore_h.png", l_core_over_h,
-                   r"$L_\mathrm{core}/h$")
+                   r"$L_{core}/h$")
     fig_l1_vs_core(rows, OUT / "cf_l1_error_vs_lcore_delta.png", lambda r: r["l_core_norm"],
-                   r"$L_\mathrm{core}/\bar\delta$")
+                   r"$L_{core}/\bar\delta$")
     paired_scatter(rows, [("SALSA", "SALSA_upwind", "SALSA"),
                           ("SSGLRR", "SSGLRR_upwind", "SSG/LRR")],
                    EPS_CD + ", base", EPS_CD + ", upwind",
@@ -539,7 +547,8 @@ def main():
     fig_refinement_order(rows, OUT / "cd_error_refinement_order.png")
     fig_tmr(rows, OUT / "cf_tmr_deviation.png")
     studies = [cmp.load_study(RESULTS / st) for st, _, _ in STUDIES]
-    fig_along_plate([s for s in studies if s], OUT / "cf_error_along_plate_finest.png")
+    for path in report_paths("cf_error_along_plate_finest"):
+        fig_along_plate([s for s in studies if s], path)
     fig_iterations(rows, OUT / "iterations.png")
     regime_table(rows, OUT / "regime_table.csv")
     write_captions()

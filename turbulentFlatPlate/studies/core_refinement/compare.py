@@ -10,7 +10,7 @@ skipped.  Writes results/turbulentFlatPlate/comparison/:
     comparison.csv                   one row per run and study
     cd_error_vs_core.png             Cd error vs the study's OWN blockMesh over core size
     cd_error_vs_core_total.png       Cd error vs the model's base-scheme blockMesh
-    cf_rms_error_vs_core.png         plate-RMS Cf error vs the own blockMesh
+    cf_l1_error_vs_core.png          L1 Cf error vs the own blockMesh
     blockMesh_cf_vs_tmr.png          blockMesh Cf(x) per study against TMR SST
 
 Report style (_pp_common): no titles; caption drafts in CAPTIONS (written to
@@ -35,10 +35,13 @@ DEFAULT = ["SALSA", "SSGLRR",
 MODEL_COLORS = {"SpalartAllmarasSALSA": "#1f4e79", "SSGLRROmega2019": "#b5651d"}
 SCHEME_LS = {"base": "-", "upwind": "--"}
 NS = sorted(an.NPRISMS_MARKERS)
-LEGACY = ("fig_*.png",)
+LEGACY = ("fig_*.png", "cf_rms_error_vs_core.png")
 NORM = ("$h^+$ uses the analytical $u_\\tau$ of the composite boundary-layer profile at"
-        " x = 2 m; x and the nominal wall core cell size $L_\\mathrm{nom}$ are divided by"
+        " x = 2 m; $Re_x = U_\\infty x/\\nu$; the nominal wall core cell size $L_\\mathrm{nom}$ is divided by"
         " $\\bar\\delta$, the analytical $\\delta_{99}$ averaged over the plate.")
+REFERENCE = ("blockMesh reference: growth ratio 1.0585 from the wall for SALSA; for SSG/LRR the"
+             " lowest 40 cells are those of the prism stack with $h^+$ = 548 (ratio 1.17).")
+NORM += " " + REFERENCE
 CAPTIONS = {
     "cd_error_vs_core.png":
         "Relative deviation $\\varepsilon_{C_D}$ of the drag coefficient of the plate from the"
@@ -49,8 +52,9 @@ CAPTIONS = {
     "cd_error_vs_core_total.png":
         "As cd_error_vs_core.png, but relative to the base-scheme blockMesh run of the same"
         " model, so the upwind runs include the scheme error. " + NORM,
-    "cf_rms_error_vs_core.png":
-        "RMS of $\\varepsilon_{C_f}$ over 0.1 m $\\le x \\le$ 1.95 m relative to the"
+    "cf_l1_error_vs_core.png":
+        "L1 deviation $\\varepsilon_{L1,\\,C_f} = \\int |C_f - C_{f,\\mathrm{blockMesh}}|\\,dx /"
+        " \\int C_{f,\\mathrm{blockMesh}}\\,dx$ over 0.1 m $\\le x \\le$ 1.95 m from the"
         " blockMesh run of the same study, over the wall core cell size. Layout and line"
         " styles as cd_error_vs_core.png. " + NORM,
     "blockMesh_cf_vs_tmr.png":
@@ -130,7 +134,7 @@ def grid_figure(studies, value, ylabel, path, log=False):
 def fig_baselines(studies, path):
     reference = an.cfv.load_reference(str(an.ROOT / "turbulentFlatPlate" / "_validation_data"))
     fig, (ax, axd) = plt.subplots(1, 2, figsize=(an.pp.REPORT_WIDTH_IN, 2.6))
-    dl = an.DELTA_MEAN
+    dl = an.X_UNIT
     ax.plot(reference[:, 0] / dl, reference[:, 1], color=an.INK, linewidth=1.0, linestyle=":")
     grid = np.linspace(*an.PLATE, 400)
     ref_i = np.interp(grid, reference[:, 0], reference[:, 1])
@@ -139,7 +143,7 @@ def fig_baselines(studies, path):
         ax.plot(b["x"] / dl, b["cf"], linewidth=1.0, **style(study))
         axd.plot(grid / dl, 100 * (np.interp(grid, b["x"], b["cf"]) - ref_i) / ref_i,
                  linewidth=1.0, **style(study))
-    ax.set_xlim(0, 2 / dl)
+    ax.set_xlim(*an.pp.plate_limits(an.SCALES))
     ax.set_ylim(0.002, 0.006)
     ax.set_ylabel(r"$C_f$")
     axd.axhline(0, color=an.MUTED, linewidth=0.7)
@@ -160,7 +164,7 @@ def write_csv(studies, path):
     keys = ["study", "model", "schemes", "name", "approach", "nPrisms", "h_plus", "size",
             "dx_norm", "l_core", "l_core_norm", "phi", "l_star", "nCells",
             "iters", "converged", "exec_s", "p_res", "cd", "cd_err", "cd_err_total",
-            "cf_station", "err_station", "err_rms", "err_l1", "err_tmr"]
+            "cf_station", "err_station", "err_l1", "err_tmr"]
     with open(path, "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(keys)
@@ -197,8 +201,8 @@ def main():
                 out / "cd_error_vs_core.png")
     grid_figure(studies, lambda s, r: totals[s["name"]].get(r["name"]),
                 an.pp.error_label("cd"), out / "cd_error_vs_core_total.png")
-    grid_figure(studies, lambda s, r: r["err_rms"], an.pp.error_label("cf", "RMS"),
-                out / "cf_rms_error_vs_core.png", log=True)
+    grid_figure(studies, lambda s, r: r["err_l1"], an.pp.error_label("cf", l1=True),
+                out / "cf_l1_error_vs_core.png", log=True)
     fig_baselines(studies, out / "blockMesh_cf_vs_tmr.png")
     print(f"wrote {out}  ({', '.join(s['name'] for s in studies)})")
     return 0

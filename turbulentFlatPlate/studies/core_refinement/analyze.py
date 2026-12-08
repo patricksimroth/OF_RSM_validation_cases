@@ -1,6 +1,8 @@
 """Summary figures + table for the core_refinement study and its variants
 (core_refinement_SSGLRR, core_refinement_*_upwind: same grid, other model or
-schemes).
+schemes), and for core_decoupled_SSGLRR* (hanging-node approaches: one line per core
+size at a fixed prism width; L_nom is the core size, see
+_pp_common.wall_cell_size).
 
     .venv/bin/python3 turbulentFlatPlate/studies/core_refinement/analyze.py \
         [results/turbulentFlatPlate/<study>]
@@ -13,11 +15,11 @@ figures of run_postpro.sh):
     along_plate/<q>.png              q(x) per approach x h+, one line per core size,
                                      blockMesh dashed (q = cf, yplus, delta99, dstar,
                                      theta, H)
-    error_along_plate/<q>.png        signed q error vs blockMesh over x/delta_mean
+    error_along_plate/<q>.png        signed q error vs blockMesh over Re_x
                                      (q = cf, delta99, dstar, theta, H)
-    error_vs_core/<q>.png            q error vs blockMesh at x = 0.97 m and RMS over
+    error_vs_core/<q>.png            q error vs blockMesh at x = 0.97 m and L1 over
                                      the plate, over the normalised core cell size L*
-    cost/cf_error_vs_cells.png       plate-RMS Cf error over the cell count
+    cost/cf_error_vs_cells.png       L1 Cf error over the cell count
 
 and then redraws the dashboard and summary/CAPTIONS.md.  Figures follow the
 report style of _pp_common (no titles; the captions in _captions.py carry the
@@ -33,7 +35,7 @@ between neighbouring core cell centres of the ideal cell with wall face L_nom
 (_pp_common.core_cell_size).  The cells next to the stack (_core_size, extracted by
 prism_coverage.py into results/<study>/<run>/boundary_layer/cell_sizes.npz) are checked
 against that ideal cell.  Along-plate figures use
-x/delta_mean as abscissa.  x_crit is where the
+Re_x as abscissa.  x_crit is where the
 analytical delta99 reaches the stack height h.
 
 delta*, theta and H are integrated from the cell-centroid profiles prism_coverage.py
@@ -71,9 +73,9 @@ NPRISMS_MARKERS = {20: "o", 40: "s", 50: "D"}
 INK, MUTED, GRID = pp.INK, pp.MUTED, "#e4e3df"
 MODEL_LABELS = pp.MODEL_LABELS
 RE_PER_M = 69.4 / 1.38801e-5
-XCRIT = r"$x_\mathrm{crit}$"
+XCRIT = r"$x_{crit}$"
 CORE_AREA_TOLERANCE = 0.05
-DELTA_MEAN = None
+X_UNIT = None
 SCALES = None
 HSTACK = {}
 HPLUS = {}
@@ -133,7 +135,7 @@ def dx_ticks(runs):
 
 
 def load_runs(results, select=None):
-    global SCALES, DELTA_MEAN
+    global SCALES, X_UNIT
     manifest = json.loads((results / "study_manifest.json").read_text())
     runs = []
     for combo in manifest["combos"]:
@@ -156,7 +158,7 @@ def load_runs(results, select=None):
         size = pp.wall_cell_size(combo)
         scales = pp.combo_scales(combo)
         if SCALES is None:
-            SCALES, DELTA_MEAN = scales, scales["delta_mean"]
+            SCALES, X_UNIT = scales, pp.x_unit(scales)
         n = combo["params"].get("nPrisms")
         if n is not None and pp.stack_height(combo):
             HSTACK.setdefault(n, pp.stack_height(combo))
@@ -214,42 +216,44 @@ def measure_core(runs, results):
                   f"{m['sqrt_area'] / ideal:.2f} x the ideal core cell, L_core does not hold")
 
 
-def plate_error(run, base):
-    grid = np.linspace(*PLATE, 400)
-    cf = np.interp(grid, run["x"], run["cf"])
-    cf_b = np.interp(grid, base["x"], base["cf"])
-    return grid, 100.0 * (cf - cf_b) / cf_b
+def plate_curve(run, key):
+    """(x, q) of one quantity along the plate, or None."""
+    if key == "cf":
+        return run["x"], run["cf"]
+    if key == "delta99":
+        return None if run["delta"] is None else (run["delta"][:, 0], run["delta"][:, 1])
+    return None if run["bl"] is None else (run["bl"]["x"], run["bl"][key])
 
 
-def delta99_error(run, base):
-    if run["delta"] is None or base["delta"] is None:
+def on_plate(curve, base_curve):
+    """Two (x, q) curves on one grid over PLATE: (grid, q, q_base), or None."""
+    if curve is None or base_curve is None:
         return None
     grid = np.linspace(*PLATE, 400)
-    d = np.interp(grid, run["delta"][:, 0], run["delta"][:, 1])
-    d_b = np.interp(grid, base["delta"][:, 0], base["delta"][:, 1])
-    return grid, 100.0 * (d - d_b) / d_b
+    q, q_b = (np.interp(grid, x[np.isfinite(v)], v[np.isfinite(v)])
+              for x, v in (curve, base_curve))
+    return grid, q, q_b
 
 
-def bl_error(key):
-    def error(run, base):
-        if run["bl"] is None or base["bl"] is None:
-            return None
-        grid = np.linspace(*PLATE, 400)
-        values = []
-        for r in (run, base):
-            ok = np.isfinite(r["bl"][key])
-            values.append(np.interp(grid, r["bl"]["x"][ok], r["bl"][key][ok]))
-        return grid, 100.0 * (values[0] - values[1]) / values[1]
-    return error
+def plate_error(run, base, key="cf"):
+    """Local error 100 (q - q_base) / q_base along the plate: (grid, error), or None."""
+    data = on_plate(plate_curve(run, key), plate_curve(base, key))
+    if data is None:
+        return None
+    grid, q, q_b = data
+    return grid, 100.0 * (q - q_b) / q_b
 
 
-ERROR_QUANTITIES = (
-    ("cf", "Cf", plate_error),
-    ("delta99", "δ99", delta99_error),
-    ("dstar", "δ*", bl_error("dstar")),
-    ("theta", "θ", bl_error("theta")),
-    ("H", "H", bl_error("H")),
-)
+def l1_error(curve, base_curve):
+    """Integral error 100 int |q - q_base| dx / int q_base dx over PLATE, or None."""
+    data = on_plate(curve, base_curve)
+    if data is None:
+        return None
+    grid, q, q_b = data
+    return float(100.0 * np.trapezoid(np.abs(q - q_b), grid) / np.trapezoid(q_b, grid))
+
+
+ERROR_QUANTITIES = (("cf", "Cf"), ("delta99", "δ99"), ("dstar", "δ*"), ("theta", "θ"), ("H", "H"))
 
 
 def delta99_an(x):
@@ -262,50 +266,32 @@ def x_crit_an(h):
     return float(np.interp(h, d, xs)) if d[0] < h < d[-1] else None
 
 
-def x_crit(h, base):
-    if not h or base["delta"] is None:
-        return None
-    x, d = base["delta"][:, 0], base["delta"][:, 1]
-    above = np.nonzero(d >= h)[0]
-    if len(above) == 0 or above[0] == 0:
-        return None
-    i = above[0]
-    return float(np.interp(h, d[i - 1:i + 1], x[i - 1:i + 1]))
-
-
 def metrics(runs, base, tmr):
     for run in runs:
         grid, err = plate_error(run, base)
         run["err_station"] = float(np.interp(STATION_X, grid, err))
-        run["err_rms"] = float(np.sqrt(np.mean(err ** 2)))
-        cf = np.interp(grid, run["x"], run["cf"])
-        cf_b = np.interp(grid, base["x"], base["cf"])
-        run["err_l1"] = float(100.0 * np.trapezoid(np.abs(cf - cf_b), grid)
-                              / np.trapezoid(cf_b, grid))
+        run["err_l1"] = l1_error(plate_curve(run, "cf"), plate_curve(base, "cf"))
         run["err_max"] = float(err[np.argmax(np.abs(err))])
         cf_station = float(np.interp(STATION_X, run["x"], run["cf"]))
         run["cf_station"] = cf_station
         run["err_tmr"] = 100.0 * (cf_station - tmr) / tmr
         run["cd_err"] = (100.0 * (run["cd"] - base["cd"]) / base["cd"]
                          if run["cd"] and base["cd"] else None)
-        run["x_crit"] = x_crit(run["h"], base)
         run["x_crit_an"] = x_crit_an(run["h"]) if run["h"] else None
         run["delta99_x1"] = (float(np.interp(1.0, run["delta"][:, 0], run["delta"][:, 1]))
                              if run["delta"] is not None else None)
-        for key, _symbol, error in ERROR_QUANTITIES[1:]:
-            data = error(run, base)
+        for key, _symbol in ERROR_QUANTITIES[1:]:
+            data = plate_error(run, base, key)
             run[f"{key}_err_station"] = (float(np.interp(STATION_X, *data))
                                          if data is not None else None)
-            run[f"{key}_err_rms"] = (float(np.sqrt(np.mean(data[1] ** 2)))
-                                     if data is not None else None)
+            run[f"{key}_err_l1"] = l1_error(plate_curve(run, key), plate_curve(base, key))
 
 
 def write_csv(runs, path):
     keys = ["name", "approach", "nPrisms", "h_plus", "size", "dx_norm", "l_core", "l_core_norm",
-            "phi", "l_star", "scale", "nCells", "h", "x_crit",
-            "x_crit_an", "iters", "converged", "exec_s", "clock_s", "cpu_h", "p_res", "cd", "cd_err", "cf_station",
-            "err_station", "err_rms", "err_l1", "err_max", "err_tmr", "delta99_x1"]
-    keys += [f"{q}_err_{m}" for q, *_ in ERROR_QUANTITIES[1:] for m in ("station", "rms")]
+            "phi", "l_star", "scale", "nCells", "h", "x_crit_an", "iters", "converged", "exec_s", "clock_s", "cpu_h", "p_res", "cd", "cd_err", "cf_station",
+            "err_station", "err_l1", "err_max", "err_tmr", "delta99_x1"]
+    keys += [f"{q}_err_{m}" for q, *_ in ERROR_QUANTITIES[1:] for m in ("station", "l1")]
     with open(path, "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(keys)
@@ -314,7 +300,7 @@ def write_csv(runs, path):
 
 
 def prism_runs(runs):
-    return [r for r in runs if r["approach"] in APPROACHES]
+    return [r for r in runs if r["approach"] in pp.ALL_APPROACHES]
 
 
 def present_stacks(runs):
@@ -323,7 +309,7 @@ def present_stacks(runs):
 
 def present_approaches(runs):
     found = {r["approach"] for r in prism_runs(runs)}
-    return [a for a in APPROACHES if a in found]
+    return [a for a in pp.ALL_APPROACHES if a in found]
 
 
 def stack_approach_handles(runs):
@@ -364,14 +350,6 @@ def mark_positions(xs, slot, log, n=6):
     return sorted({int(np.argmin(np.abs(u - t))) for t in targets})
 
 
-def error_metrics(run, base, error):
-    data = error(run, base)
-    if data is None:
-        return None, None
-    grid, err = data
-    return float(np.interp(STATION_X, grid, err)), float(np.sqrt(np.mean(err ** 2)))
-
-
 def stack(n, first=1e-6, ratio=1.17):
     if n in HSTACK:
         return HSTACK[n]
@@ -410,11 +388,13 @@ def core_grid(runs, draw, ylabel, path, extras=(), panel=None, sharey=True):
     plt.close(fig)
 
 
-def fig_error_vs_core(runs, base, error, key, path):
+def fig_error_vs_core(runs, key, path):
     fig, axes = plt.subplots(1, 2, figsize=(pp.REPORT_WIDTH_IN, 3.0))
-    values = {r["name"]: error_metrics(r, base, error) for r in prism_runs(runs)}
+    prefix = "" if key == "cf" else f"{key}_"
+    values = {r["name"]: (r[f"{prefix}err_station"], r[f"{prefix}err_l1"])
+              for r in prism_runs(runs)}
     for col, ax in enumerate(axes):
-        for approach in APPROACHES:
+        for approach in present_approaches(runs):
             for n, marker in NPRISMS_MARKERS.items():
                 sel = [r for r in cell_runs(runs, approach, n)
                        if r["l_star"] and values[r["name"]][col] is not None]
@@ -433,7 +413,7 @@ def fig_error_vs_core(runs, base, error, key, path):
             ax.set_yscale("log")
             pp.plain_log_axis(ax)
     axes[0].set_ylabel(pp.error_label(key).replace("}$", r"}(x_\mathrm{ref})$", 1))
-    axes[1].set_ylabel(pp.error_label(key, "RMS"))
+    axes[1].set_ylabel(pp.error_label(key, l1=True))
     for ax, tag in zip(axes, ("(a)", "(b)")):
         ax.set_title(tag, loc="left")
     handles = stack_approach_handles(runs)
@@ -443,19 +423,19 @@ def fig_error_vs_core(runs, base, error, key, path):
     plt.close(fig)
 
 
-def fig_error_along_plate(runs, base, error, key, path):
+def fig_error_along_plate(runs, base, key, path):
     def draw(ax, r):
-        data = error(r, base)
+        data = plate_error(r, base, key)
         if data is not None:
-            xi = data[0] / DELTA_MEAN
+            xi = data[0] / X_UNIT
             ax.plot(xi, data[1], **core_style(r, xi))
 
     def panel(ax, n):
         ax.axhline(0, color=MUTED, linewidth=0.7)
         xc = x_crit_an(stack(n))
         if xc and PLATE[0] <= xc <= PLATE[1]:
-            ax.axvline(xc / DELTA_MEAN, color=INK, linestyle=":", linewidth=1.0)
-        ax.set_xlim(PLATE[0] / DELTA_MEAN, PLATE[1] / DELTA_MEAN)
+            ax.axvline(xc / X_UNIT, color=INK, linestyle=":", linewidth=1.0)
+        ax.set_xlim(PLATE[0] / X_UNIT, PLATE[1] / X_UNIT)
 
     core_grid(runs, draw, pp.error_label(key), path, panel=panel,
               extras=[pp.line_handle(XCRIT, INK, ":")], sharey=False)
@@ -463,11 +443,11 @@ def fig_error_along_plate(runs, base, error, key, path):
 
 def fig_cost(runs, base, path):
     fig, ax = plt.subplots(figsize=(0.62 * pp.REPORT_WIDTH_IN, 3.2))
-    for approach in APPROACHES:
+    for approach in present_approaches(runs):
         for n, marker in NPRISMS_MARKERS.items():
             sel = [r for r in cell_runs(runs, approach, n) if r["nCells"]]
             if sel:
-                ax.plot([r["nCells"] for r in sel], [r["err_rms"] for r in sel],
+                ax.plot([r["nCells"] for r in sel], [r["err_l1"] for r in sel],
                         color=APPROACH_COLORS[approach], marker=marker, markersize=4,
                         markeredgecolor="white", markeredgewidth=0.4, linewidth=1.0)
     if base["nCells"]:
@@ -477,7 +457,7 @@ def fig_cost(runs, base, path):
     pp.plain_log_axis(ax)
     pp.plain_log_axis(ax, "x")
     ax.set_xlabel("number of cells")
-    ax.set_ylabel(pp.error_label("cf", "RMS"))
+    ax.set_ylabel(pp.error_label("cf", l1=True))
     handles = stack_approach_handles(runs)
     handles.append(pp.line_handle(pp.ERROR_BASELINE, **{k: v for k, v in pp.BASELINE_STYLE.items()
                                                        if k in ("color", "linestyle")}))
@@ -512,7 +492,7 @@ def series_bl(key, scale):
 
 ALONG_PLATE = (
     ("cf", series_cf, r"$C_f$", False),
-    ("yplus", series_yplus, r"$y^+$", False),
+    ("yplus", series_yplus, r"$y^{+}$", False),
     ("delta99", series_delta99, r"$\delta_{99}$ [mm]", True),
     ("dstar", series_bl("dstar", 1e3), r"$\delta^*$ [mm]", False),
     ("theta", series_bl("theta", 1e3), r"$\theta$ [mm]", False),
@@ -548,15 +528,15 @@ def fig_along_plate(runs, base, key, series, ylabel, path, stack_line):
     def draw(ax, r):
         data = series(r)
         if data is not None:
-            xi = data[0] / DELTA_MEAN
+            xi = data[0] / X_UNIT
             ax.plot(xi, data[1], **core_style(r, xi))
 
     def panel(ax, n):
         if ref is not None:
-            ax.plot(ref[0] / DELTA_MEAN, ref[1], **pp.BASELINE_STYLE)
+            ax.plot(ref[0] / X_UNIT, ref[1], **pp.BASELINE_STYLE)
         if stack_line:
             ax.axhline(1e3 * stack(n), **pp.STACK_TOP_STYLE)
-        ax.set_xlim(0, 2.0 / DELTA_MEAN)
+        ax.set_xlim(*pp.plate_limits(SCALES))
         ax.set_ylim(*ylim)
 
     extras = [pp.line_handle(pp.ERROR_BASELINE, INK, "--")]
@@ -598,9 +578,9 @@ def main():
     tmr = float(np.interp(STATION_X, reference[:, 0], reference[:, 1]))
     metrics(runs, base, tmr)
     write_csv(runs, dirs["tables"] / "summary.csv")
-    for key, _symbol, error in ERROR_QUANTITIES:
-        fig_error_vs_core(runs, base, error, key, dirs["error_vs_core"] / f"{key}.png")
-        fig_error_along_plate(runs, base, error, key, dirs["error_along_plate"] / f"{key}.png")
+    for key, _symbol in ERROR_QUANTITIES:
+        fig_error_vs_core(runs, key, dirs["error_vs_core"] / f"{key}.png")
+        fig_error_along_plate(runs, base, key, dirs["error_along_plate"] / f"{key}.png")
     fig_cost(runs, base, dirs["cost"] / "cf_error_vs_cells.png")
     for key, series, ylabel, stack_line in ALONG_PLATE:
         fig_along_plate(runs, base, key, series, ylabel, dirs["along_plate"] / f"{key}.png",

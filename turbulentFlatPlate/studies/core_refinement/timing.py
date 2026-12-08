@@ -66,7 +66,8 @@ L1_NOTE = ("$\\varepsilon_{L1} = \\int |C_f - C_{f,\\mathrm{blockMesh}}|\\,dx /"
            " plate mesh with the coarse upstream block, i.e. the source run).")
 BASE_NOTE = ("Vertical lines: cost of the blockMesh reference, source run from uniform fields"
              " plus the run mapped onto the mesh with 0.56 mm cells on both sides of the"
-             " leading edge.")
+             " leading edge. For SSG/LRR this is the fine blockMesh of the verification, not the"
+             " mesh the errors refer to, which was not timed.")
 CAPTIONS = {
     "cost_vs_cf_l1_error.png":
         "Computational cost of every prism-mesh run over its L1 skin-friction deviation"
@@ -78,15 +79,16 @@ CAPTIONS = {
         "As cost_vs_cf_l1_error.png, one panel per model and scheme set with every run."
         " Colours: mesh approach; markers: prism-stack height $h^+$; lines join the wall"
         " core cell sizes of one approach and $h^+$ from coarse to fine; dashed vertical"
-        " line: cost of the blockMesh reference (source plus mapped run). " + L1_NOTE + " "
-        + COST_NOTE + " " + cmp.NORM,
+        " line: cost of the blockMesh reference. " + L1_NOTE + " "
+        + COST_NOTE + " " + BASE_NOTE + " " + cmp.NORM,
     "runtime_vs_cf_l1_error_all.png":
         "As cost_vs_cf_l1_error_all.png, over the run time instead of the cost: wall time of"
         " the serial mesh generation plus the rhoSimpleFoam run with 4 MPI ranks on an"
         " exclusive ZIH Romeo node (2 x AMD EPYC 7702, ranks pinned to physical cores,"
         " OpenFOAM v2506), without queueing, job start-up and the decomposition,"
         " reconstruction and checkMesh steps; dashed vertical line: run time of the"
-        " blockMesh reference (source plus mapped run). " + L1_NOTE + " " + cmp.NORM,
+        " blockMesh reference. " + L1_NOTE + " " + BASE_NOTE.replace("cost", "run time")
+        + " " + cmp.NORM,
 }
 FIELDS = ["folder", "study", "role", "run_dir", "approach", "nPrisms", "h_plus", "dx_norm",
           "nCells", "mesh_s", "iters", "ended", "capped", "startup_s", "solver_s",
