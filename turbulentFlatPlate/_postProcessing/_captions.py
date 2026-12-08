@@ -76,11 +76,16 @@ LCORE = ("$L_\\mathrm{core}$ is the distance between the centres of two neighbou
          " $L_\\mathrm{core} = L_\\mathrm{nom}$ for snappy (square) and gmshHex (regular"
          " hexagon of the dual triangulation), $L_\\mathrm{nom}/\\sqrt{2}$ for snappy45 (square"
          " at 45$^\\circ$ whose diagonal is the wall face) and $L_\\mathrm{nom}/\\sqrt{3}$ for"
-         " gmshTri (equilateral triangle).")
+         " gmshTri (equilateral triangle).  The hanging-node approaches (suffix HN) keep"
+         " the ideal cell of their base approach, but their prism cells are"
+         " $2^m$ times wider than $L_\\mathrm{nom}$ ($m$: coreRefinement), so there"
+         " $L_\\mathrm{nom}$ is the size of the core cells next to the stack only.")
 LSTAR += LCORE
 
 
 ERROR = "$\\varepsilon_q = (q - q_\\mathrm{blockMesh})/q_\\mathrm{blockMesh}$"
+L1_ERROR = ("integral deviation $\\varepsilon_{L1,\\,q} = \\int |q - q_\\mathrm{blockMesh}|\\,dx /"
+            " \\int q_\\mathrm{blockMesh}\\,dx$ over 0.1 m $\\le x \\le$ 1.95 m")
 FIELD_IMAGE = {"domain_p": "Pressure $p$, whole domain",
                "domain_U": "Velocity magnitude $|U|$, whole domain",
                "bl_U": "Velocity magnitude $|U|$", "bl_nut": "Eddy viscosity $\\nu_t$",
@@ -92,7 +97,7 @@ FIELD_IMAGE = {"domain_p": "Pressure $p$, whole domain",
 def study_context(results_root):
     """{model, schemes, norm} of a study folder (manifest + overlay)."""
     root = Path(results_root)
-    models = []
+    models, combos = [], []
     for name in ("study_manifest.json", "_rundata/study_manifest.json"):
         path = root / name
         if path.is_file():
@@ -105,9 +110,14 @@ def study_context(results_root):
         break
     norm = (f"$h^+ = h u_\\tau/\\nu$ (h: prism-stack height) uses the analytical $u_\\tau$ ="
             f" {scales['u_tau']:.3f} m/s of the composite boundary-layer profile at"
-            f" x = {scales['station']:g} m; x and the nominal wall core cell size"
-            f" $L_\\mathrm{{nom}}$ are divided by $\\bar\\delta$ = {1e3 * scales['delta_mean']:.2f}"
+            f" x = {scales['station']:g} m; $Re_x = U_\\infty x/\\nu$; the nominal wall core cell"
+            f" size $L_\\mathrm{{nom}}$ is divided by $\\bar\\delta$ = {1e3 * scales['delta_mean']:.2f}"
             f" mm, the analytical $\\delta_{{99}}$ averaged over the plate.")
+    n_stack = next((c["params"].get("nStackCells", 0) for c in combos
+                    if c.get("approach") == "blockMesh"), 0)
+    if n_stack:
+        norm += (f" The lowest {n_stack} wall-normal cells of blockMesh are those of the prism"
+                 f" stacks (growth ratio 1.17).")
     return {"model": ", ".join(MODEL_NAMES.get(m, m) for m in models) or "all runs",
             "schemes": SCHEMES[pp.study_schemes(root)], "norm": norm}
 
@@ -132,13 +142,13 @@ def _error_vs_core(m, c):
     return (f"Relative deviation {ERROR} of the {QUANTITY[m['q']]} from blockMesh over the"
             f" normalised core cell size $L^*$ ({_study(c)}): (a) at the TMR station"
             f" $x_\\mathrm{{ref}}$ = 0.97 m (symmetric-log axis, linear within $\\pm$0.1 %),"
-            f" (b) RMS over 0.1 m $\\le x \\le$ 1.95 m. Colours: mesh approach; markers:"
+            f" (b) {L1_ERROR}. Colours: mesh approach; markers:"
             f" prism-stack height $h^+$; lines join the core sizes of one approach and stack."
             f" {LSTAR} {c['norm']}")
 
 
 def _cost(m, c):
-    return ("RMS of $\\varepsilon_{C_f}$ over 0.1 m $\\le x \\le$ 1.95 m against the number of"
+    return (f"{L1_ERROR[0].upper()}{L1_ERROR[1:]}, $q = C_f$, against the number of"
             f" cells ({_study(c)}). Each line runs from the coarsest to the finest core;"
             f" colours: mesh approach; markers: prism-stack height; dashed: blockMesh."
             f" {c['norm']}")
@@ -152,11 +162,12 @@ def _wall_law(m, c):
 
 
 def _prism_top(m, c):
-    return ("Height of the prism-stack top in local wall units $h u_\\tau(x)/\\nu$, with"
-            f" $u_\\tau(x)$ of the blockMesh run ({_study(c)}), over the boundary-layer"
-            " regions: viscous sublayer ($y^+ < 5$), buffer layer ($y^+ < 30$), log layer"
-            " ($y^+ < 0.2\\,\\delta_{99}^+$), wake region ($y^+ < \\delta_{99}^+$) and free"
-            " stream. Line labels: $h^+$ with the analytical $u_\\tau$ at x = 2 m."
+    return ("Height of the prism-stack top in local wall units $h u_\\tau(x)/\\nu$ over the"
+            " boundary-layer regions: viscous sublayer ($y^+ < 5$), buffer layer ($y^+ < 30$),"
+            " log layer ($y^+ < 0.2\\,\\delta_{99}^+$), wake region ($y^+ < \\delta_{99}^+$) and"
+            " free stream. $u_\\tau(x)$ and $\\delta_{99}(x)$ are the analytical values of the"
+            " composite boundary-layer profile, the same for every model and scheme set."
+            " Line labels: $h^+$ at x = 2 m."
             f" {c['norm']}")
 
 

@@ -66,7 +66,7 @@ SA_FAMILY = ("SpalartAllmarasSALSA", "SpalartAllmaras")
 
 STATIONS = (0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.6, 1.95)
 
-APPROACH_ORDER = pp.APPROACHES
+APPROACH_ORDER = pp.ALL_APPROACHES
 
 # Coarsest to finest, as in studies/core_refinement/analyze.py.
 LINE_COLORS = pp.CORE_COLORS

@@ -657,15 +657,16 @@ def swept_keys(combos):
 #   L* = (L_core/delta_mean) * phi,  phi = <(delta - h)+> / delta_mean
 # (L_core: distance between neighbouring core cell centres, from L_nom, core_cell_size;
 # phi: outgrown fraction of the mean boundary layer, 0 if it never leaves the stack).
-# Along the plate x/delta_mean.  u_tau and delta_mean are ANALYTICAL (_bl_theory
+# Along the plate Re_x = U_inf x / nu (x_unit).  u_tau and delta_mean are ANALYTICAL (_bl_theory
 # composite profile + momentum integral): u_tau at NORM_STATION, delta_mean =
 # delta99 averaged over 0 <= x <= NORM_STATION, so the normalisation is one
 # constant per flow condition, identical for every run, approach, model and study.
 NORM_STATION = 2.0
 STACK_KEYS = ("nPrisms", "expansionRatio", "firstLayerThickness", "totalLayerThickness")
-CORE_KEYS = ("wallCellSize", "wallLevel", "refineDistance", "backgroundCellSize")
-HPLUS_SYMBOL = r"$h^+$"
-DX_SYMBOL = r"$L_\mathrm{nom}/\bar\delta$"
+CORE_KEYS = ("wallCellSize", "wallLevel", "refineDistance", "backgroundCellSize",
+             "prismCellSize", "coreRefinement")
+HPLUS_SYMBOL = r"$h^{+}$"
+DX_SYMBOL = r"$L_{nom}/\bar\delta$"
 LSTAR_SYMBOL = r"$L^*$"
 DELTA_L_SYMBOL = r"$\delta_L$"
 DELTA_MEAN_SYMBOL = r"$\bar\delta$"
@@ -817,34 +818,65 @@ ERROR_BASELINE = "blockMesh"
 
 
 def wall_cell_size(combo):
-    """Nominal streamwise wall core cell size [m] of a study combo, or None.
+    """Nominal streamwise wall core cell size L_nom [m] of a study combo, or None.
 
+    The size of the core cells next to the prism stack, along the wall.
     snappy: backgroundCellSize / 2**wallLevel.  snappy45: the snapped wall
     faces of a tilted square are h*sqrt(2) long, and its backgroundCellSize
     default is only recorded in the manifest's mesh block.  gmsh:
-    wallCellSize.  blockMesh grades, so it has none.
+    wallCellSize.  blockMesh grades, so it has none.  The hanging-node (HN)
+    approaches refine the core coreRefinement times relative to the prisms, so
+    L_nom = prism_cell_size / 2**coreRefinement; for all other approaches the
+    two are the same.
     """
     params = combo.get("params") or {}
     approach = combo.get("approach")
-    if approach == "snappy" and "wallLevel" in params:
+    prism = prism_cell_size(combo)
+    if prism is None:
+        return None
+    if approach in HN_APPROACHES:
+        return prism / 2 ** int(params.get("coreRefinement", 0))
+    return prism
+
+
+def prism_cell_size(combo):
+    """Streamwise width of the prism cells [m] (the wall face), or None.
+
+    Equal to wall_cell_size except for the HN approaches, where the core next
+    to the stack is 2**coreRefinement times finer than the prisms.
+    """
+    params = combo.get("params") or {}
+    approach = combo.get("approach")
+    base = HN_BASE.get(approach, approach)
+    if base == "snappy" and "wallLevel" in params:
         return params["backgroundCellSize"] / 2 ** params["wallLevel"]
-    if approach == "snappy45":
+    if base == "snappy45":
         mesh = (combo.get("mesh") or {}).get("params", params)
         if "wallLevel" in mesh and "backgroundCellSize" in mesh:
             return mesh["backgroundCellSize"] * math.sqrt(2.0) / 2 ** mesh["wallLevel"]
         return None
+    if approach in ("gmshTriHN", "gmshHexHN"):
+        return params.get("prismCellSize")
     return params.get("wallCellSize")
 
 
-# Ideal core cell of each approach whose wall face (the streamwise length of a
-# prism cell) is L_nom: square (snappy), square at 45 deg with the wall face as
-# its diagonal (snappy45), equilateral triangle (gmshTri), regular hexagon of the
-# dual triangulation, centred on the triangle vertices (gmshHex).
+# Hanging-node approaches -> the approach whose core (and ideal core cell) they
+# share; the prism stack is coreRefinement levels coarser than that core.
+HN_BASE = {"snappyHN": "snappy", "snappy45HN": "snappy45",
+           "gmshTriHN": "gmshTri", "gmshHexHN": "gmshHex"}
+HN_APPROACHES = tuple(HN_BASE)
+
+# Ideal core cell of each approach whose wall face is L_nom: square (snappy),
+# square at 45 deg with the wall face as its diagonal (snappy45), equilateral
+# triangle (gmshTri), regular hexagon of the dual triangulation, centred on the
+# triangle vertices (gmshHex).  The HN approaches share their base's cell.
 CORE_SPACING = {"snappy": 1.0, "snappy45": 1.0 / math.sqrt(2.0),
                 "gmshTri": 1.0 / math.sqrt(3.0), "gmshHex": 1.0}
 CORE_SQRT_AREA = {"snappy": 1.0, "snappy45": 1.0 / math.sqrt(2.0),
                   "gmshTri": math.sqrt(math.sqrt(3.0) / 4.0),
                   "gmshHex": math.sqrt(math.sqrt(3.0) / 2.0)}
+CORE_SPACING.update({hn: CORE_SPACING[base] for hn, base in HN_BASE.items()})
+CORE_SQRT_AREA.update({hn: CORE_SQRT_AREA[base] for hn, base in HN_BASE.items()})
 
 
 def core_cell_size(combo):
@@ -871,7 +903,15 @@ def ideal_sqrt_area(approach, size):
 SUMMARY_DIR = "summary"
 REPORT_WIDTH_IN = 6.3
 REPORT_DPI = 200
-REPORT_RC = {"font.size": 9, "axes.titlesize": 9, "axes.labelsize": 9,
+# Text in Open Sans and symbols in Computer Modern, the fonts of the report (da_sty.tex);
+# Open Sans comes with TeX Live and is registered by register_fonts().
+TEXT_FONT_FILES = sorted(
+    f for root in (Path.home() / "texlive", Path("/usr/local/texlive"), Path("/usr/share/texlive"))
+    for pattern in ("*/texmf-dist", "texmf-dist")
+    for f in root.glob(f"{pattern}/fonts/truetype/ascender/opensans/OpenSans-*.ttf")
+    if f.stem in ("OpenSans-Regular", "OpenSans-Italic", "OpenSans-Bold", "OpenSans-BoldItalic"))
+REPORT_RC = {"font.family": (["Open Sans"] if TEXT_FONT_FILES else []) + ["DejaVu Sans"],
+             "mathtext.fontset": "cm", "font.size": 9, "axes.titlesize": 9, "axes.labelsize": 9,
              "legend.fontsize": 8, "xtick.labelsize": 8, "ytick.labelsize": 8,
              "lines.linewidth": 1.3, "axes.linewidth": 0.7,
              "axes.grid": True, "grid.color": "#e4e3df", "grid.linewidth": 0.5,
@@ -881,8 +921,15 @@ REPORT_RC = {"font.size": 9, "axes.titlesize": 9, "axes.labelsize": 9,
 
 INK, MUTED, EDGE = "#0b0b0b", "#52514e", "#9a9a9a"
 APPROACHES = ("snappy", "gmshTri", "gmshHex", "snappy45")
+# APPROACHES stays the four coupled approaches: the core_refinement figures lay
+# out one column per entry.  Code that should also show the hanging-node
+# approaches (studies/core_decoupled_SSGLRR*) iterates ALL_APPROACHES, present ones only.
+ALL_APPROACHES = APPROACHES + ("snappyHN", "gmshTriHN", "gmshHexHN", "snappy45HN")
+# HN approaches: a darker shade of their base approach's colour
 APPROACH_COLORS = {"blockMesh": INK, "snappy": "#2a78d6", "gmshTri": "#eb6834",
-                   "gmshHex": "#1baf7a", "snappy45": "#9a3fb5"}
+                   "gmshHex": "#1baf7a", "snappy45": "#9a3fb5",
+                   "snappyHN": "#174a87", "gmshTriHN": "#a8401a",
+                   "gmshHexHN": "#0f6e4c", "snappy45HN": "#5f2373"}
 # Wall core cell sizes, coarsest to finest.
 CORE_COLORS = ("#eda100", "#e34948", "#6250d6", "#008300", "#1f77b4", "#8c564b",
                "#e377c2", "#7f7f7f")
@@ -897,21 +944,42 @@ STACK_TOP_STYLE = dict(color=MUTED, linestyle=":", linewidth=1.0)
 STACK_TOP_LABEL = "prism-stack top"
 
 SYM = {"cf": r"C_f", "cd": r"C_D", "delta99": r"\delta_{99}", "dstar": r"\delta^*",
-       "theta": r"\theta", "H": r"H", "yplus": r"y^+"}
-X_PLATE_LABEL = r"$x/\bar\delta$"
+       "theta": r"\theta", "H": r"H", "yplus": r"y^{+}"}
+X_PLATE_LABEL = r"$Re_x \times 10^{-6}$"
+
+
+def x_unit(scales):
+    """Plate length [m] per unit of the along-plate axis X_PLATE_LABEL."""
+    return 1e6 * scales["nu"] / scales["u_inf"]
+
+
+def plate_limits(scales, start=0.0, end=2.0):
+    """Limits of the along-plate axis, rounded so that Re_x = 10^7 at 2 m gets its tick."""
+    return tuple(round(x / x_unit(scales), 3) for x in (start, end))
+
+
+def register_fonts():
+    """Make the report's text font known to matplotlib (needed before REPORT_RC is used)."""
+    from matplotlib import font_manager
+
+    known = {entry.fname for entry in font_manager.fontManager.ttflist}
+    for path in TEXT_FONT_FILES:
+        if str(path) not in known:
+            font_manager.fontManager.addfont(str(path))
 
 
 def report_style():
     """Apply REPORT_RC globally (scripts that only draw report figures)."""
     import matplotlib
 
+    register_fonts()
     matplotlib.rcParams.update(REPORT_RC)
 
 
-def error_label(key, where=""):
-    """$\\varepsilon_{C_f}$ [%] etc.; where = e.g. "RMS"."""
-    text = rf"$\varepsilon_{{{SYM.get(key, key)}}}$ [%]"
-    return f"{where} {text}" if where else text
+def error_label(key, l1=False):
+    """$\\varepsilon_{C_f}$ [%] etc.; l1: the plate-integral L1 error of the quantity."""
+    symbol = SYM.get(key, key)
+    return rf"$\varepsilon_{{L1,\,{symbol}}}$ [%]" if l1 else rf"$\varepsilon_{{{symbol}}}$ [%]"
 
 
 def plain_log_axis(ax, axis="y", subs=(1.0, 2.0, 5.0)):

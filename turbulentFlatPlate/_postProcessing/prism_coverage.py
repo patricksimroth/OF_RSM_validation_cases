@@ -5,10 +5,10 @@ Into results/<case>/<study>/summary/prism_coverage/:
 
   hplus_regions.png
       Prism-top height in local wall units h u_tau(x) / nu along the plate
-      (u_tau of the blockMesh baseline), over the boundary-layer regions
-      (sublayer y+ < 5, buffer < 30, log < 0.2 delta99+, wake < delta99+,
-      outer).  One line per stack height: the stack is fixed, the boundary
-      layer grows past it.
+      over the boundary-layer regions (sublayer y+ < 5, buffer < 30,
+      log < 0.2 delta99+, wake < delta99+, outer), u_tau and delta99 of the
+      analytical composite profile (_bl_theory), as h+ and x_crit.  One line
+      per stack height: the stack is fixed, the boundary layer grows past it.
 
 It also extracts, for the study's analyze.py, the cell-centroid profiles every
 run needs for the delta*, theta and H figures (_pv_cell_profiles.py via
@@ -42,9 +42,9 @@ import numpy as np
 
 from matplotlib.patches import Patch
 
+import _bl_theory as theory
 import _core_size as core_size
 import _pp_common as pp
-from cf_validation import cf_curve
 from _pp_common import ERROR_BASELINE
 
 pp.report_style()
@@ -127,72 +127,39 @@ def cache_of(results_root, name, cache_name=CACHE_NAME):
 
 
 def extract(run_case_dir, results_root, runs, index, script_dir):
-    """Cell profiles of every run and cell sizes of the prism runs, cached;
-    {run: cell profiles available}."""
+    """Cell profiles of every run and cell sizes of the prism runs, cached."""
     pvbatch = pp.pvbatch_for("only cached cell profiles and cell sizes are used")
     env = pp.pvbatch_env()
-    available = dict(zip(runs, pp.map_threads(
-        lambda name: extract_cells(Path(run_case_dir) / name, cache_of(results_root, name),
-                                   pvbatch, env, script_dir),
-        runs, pp.pv_jobs())))
+    pp.map_threads(lambda name: extract_cells(Path(run_case_dir) / name,
+                                              cache_of(results_root, name),
+                                              pvbatch, env, script_dir),
+                   runs, pp.pv_jobs())
     prism = [n for n in runs if pp.stack_height(index[n]) and pp.wall_cell_size(index[n])]
     core_size.extract_all([(Path(run_case_dir) / n,
                             cache_of(results_root, n, core_size.CACHE_NAME)) for n in prism],
                           pvbatch, env)
-    return available
 
 
-def load(run_case_dir, results_root, runs, index, available):
-    """Per-run d99 / Cf / stack height, or (None, None) without a baseline."""
-    data = {}
-    for name in runs:
-        run_dir = Path(run_case_dir) / name
-        if not available[name]:
-            print(f"  [warn] no cell profiles for {name} - skipped")
-            continue
-        field = dict(np.load(cache_of(results_root, name)))
-        cx, cf = cf_curve(str(run_dir))
-        if cx is None:
-            print(f"  [warn] no Cf for {name} - skipped")
-            continue
-        u_inf, nu, _ = pp.detect_case_parameters(run_dir)
-        x = field["x"]
-        data[name] = {"approach": index[name].get("approach"), "x": x,
-                      "cf": np.interp(x, cx, cf), "d99": integrals(field)[:, 0],
-                      "u_inf": u_inf, "nu": nu,
-                      "h": (index[name].get("mesh") or {}).get("totalLayerThickness")}
-    base = sorted(n for n in data if data[n]["approach"] == ERROR_BASELINE)
-    if not base:
-        return None, None
-    B = data[base[0]]
-    B["utau"] = B["u_inf"] * np.sqrt(np.clip(B["cf"], 0, None) / 2.0)
-    B["d99p"] = B["d99"] * B["utau"] / B["nu"]
-    for r in data.values():
-        if r["h"] and r["approach"] != ERROR_BASELINE and np.allclose(r["x"], B["x"]):
-            r["hplus"] = r["h"] * B["utau"] / B["nu"]
-    return data, B
-
-
-def plot_prism_top(data, B, out_path, scales):
-    heights = sorted({round(r["h"], 12) for r in data.values() if "hplus" in r})
-    X = B["x"]
-    inside = (X >= X_RANGE[0]) & (X <= X_RANGE[1])
-    xs, d99p = X[inside] / scales["delta_mean"], B["d99p"][inside]
+def plot_prism_top(heights, out_path, scales):
+    u_inf, nu = scales["u_inf"], scales["nu"]
+    x = np.linspace(*X_RANGE, 400)
+    xs = x / pp.x_unit(scales)
+    u_tau = u_inf * np.sqrt(theory.cf_composite(x, u_inf / nu) / 2.0)
+    d99p = theory.delta99_composite(x, u_inf / nu) * u_tau / nu
     fig, ax = plt.subplots(figsize=(pp.REPORT_WIDTH_IN, 2.9))
     bands = ((0.05, 5), (5, 30), (30, LOG_TOP * d99p), (LOG_TOP * d99p, d99p), (d99p, 3e4))
     for (key, _), (lo, hi) in zip(REGIONS, bands):
         ax.fill_between(xs, lo, hi, color=REGION_COLOR[key], alpha=0.45, lw=0)
     for h in heights:
-        r = next(r for r in data.values() if "hplus" in r and round(r["h"], 12) == h)
-        ax.plot(xs, r["hplus"][inside], color=pp.INK, lw=1.3)
-        label = pp.fmt_hplus(h * scales["u_tau"] / scales["nu"])
-        ax.annotate(label, (xs[-1], r["hplus"][inside][-1]), xytext=(3, 0),
+        top = h * u_tau / nu
+        ax.plot(xs, top, color=pp.INK, lw=1.3)
+        ax.annotate(pp.fmt_hplus(h * scales["u_tau"] / nu), (xs[-1], top[-1]), xytext=(3, 0),
                     textcoords="offset points", va="center", fontsize=8)
     ax.set_yscale("log")
     ax.set_ylim(0.5, 1e4)
     ax.set_xlim(xs[0], xs[-1])
     ax.set_xlabel(pp.X_PLATE_LABEL)
-    ax.set_ylabel(r"$y^+$")
+    ax.set_ylabel(r"$y^{+}$")
     handles = [Patch(color=REGION_COLOR[k], alpha=0.45, label=label) for k, label in REGIONS]
     handles.append(pp.line_handle(pp.STACK_TOP_LABEL, pp.INK))
     rect = pp.legend_below(fig, handles, ncol=3)
@@ -212,23 +179,18 @@ def main():
     index = pp.combo_index(manifest)
     completed, failed = pp.split_completed(run_case_dir, sorted(index))
     pp.warn_failed(failed, "the prism-coverage figure")
-    available = extract(run_case_dir, results_root, completed, index, script_dir)
+    extract(run_case_dir, results_root, completed, index, script_dir)
     if pp.skip_drawing("the prism-coverage figure"):
         return 0
-    approaches = sorted({index[n].get("approach") for n in completed
-                         if (index[n].get("mesh") or {}).get("totalLayerThickness")
-                         and index[n].get("approach") != ERROR_BASELINE})
-    if not approaches or not any(index[n].get("approach") == ERROR_BASELINE for n in completed):
-        print(f"[info] need a {ERROR_BASELINE} run and at least one prism approach - nothing to do")
+    heights = sorted({round((index[n].get("mesh") or {}).get("totalLayerThickness") or 0.0, 12)
+                      for n in completed if index[n].get("approach") != ERROR_BASELINE} - {0.0})
+    if not heights:
+        print("[info] no prism run - nothing to draw")
         return 0
     scales = pp.case_scales(Path(run_case_dir) / completed[0])
-    data, B = load(run_case_dir, results_root, completed, index, available)
-    if data is None:
-        print(f"[warn] no usable {ERROR_BASELINE} run - skipping the prism-coverage figure")
-        return 0
     out_dir = Path(results_root) / pp.SUMMARY_DIR / "prism_coverage"
     out_dir.mkdir(parents=True, exist_ok=True)
-    plot_prism_top(data, B, out_dir / "hplus_regions.png", scales)
+    plot_prism_top(heights, out_dir / "hplus_regions.png", scales)
     return 0
 
 

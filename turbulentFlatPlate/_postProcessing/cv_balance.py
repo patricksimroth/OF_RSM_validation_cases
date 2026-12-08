@@ -298,7 +298,7 @@ def plot_reference(group, reference, x_mid, out_path):
     fig, axes = plt.subplots(1, len(rows), figsize=(pp.REPORT_WIDTH_IN, 2.5), sharey=True,
                              squeeze=False)
     inside = (x_mid >= PLATE[0]) & (x_mid <= PLATE[1])
-    xi = x_mid[inside] / group["delta_mean"]
+    xi = x_mid[inside] / group["x_unit"]
     for ax, row in zip(axes[0], rows):
         terms = reference[row_height(group, row)]
         ax.axhline(0.0, color=pp.MUTED, linewidth=0.7)
@@ -306,7 +306,7 @@ def plot_reference(group, reference, x_mid, out_path):
             ax.plot(xi, (terms[key] / terms["cf"])[inside], color=color, linestyle=ls)
         ax.set_title(pp.fmt_hplus(row))
         ax.set_xlabel(pp.X_PLATE_LABEL)
-        ax.set_xlim(PLATE[0] / group["delta_mean"], PLATE[1] / group["delta_mean"])
+        ax.set_xlim(PLATE[0] / group["x_unit"], PLATE[1] / group["x_unit"])
     axes[0][0].set_ylabel(r"flux / $C_f$")
     axes[0][0].set_ylim(-0.1, 1.1)
     handles = [pp.line_handle(label, color, ls) for _k, label, color, ls in TERMS + SPLIT]
@@ -316,12 +316,12 @@ def plot_reference(group, reference, x_mid, out_path):
 
 
 def plot_grid(group, series, baseline, ylabel, out_path, zero_line=True):
-    """Rows h+, columns approach, one line per core size over x/delta_mean.
+    """Rows h+, columns approach, one line per core size over Re_x.
     series(run) -> (x, values) or None; baseline(row) the same for blockMesh."""
     rows, cols, cells, order = group["rows"], group["cols"], group["cells"], group["order"]
     style = {lab: (pp.CORE_COLORS[i % len(pp.CORE_COLORS)],
                    pp.CORE_MARKERS[i % len(pp.CORE_MARKERS)]) for i, lab in enumerate(order)}
-    scale = group["delta_mean"]
+    scale = group["x_unit"]
     fig, axes = pp.grid_figure(len(rows), len(cols), sharex=True, sharey="row")
     plotted, has_base = set(), False
     for i, row in enumerate(rows):
@@ -488,7 +488,7 @@ def main():
     for group in groups:
         u_inf, _nu, rho = pp.detect_case_parameters(solved[group["reference"]][0])
         q_inf, rho_u = 0.5 * rho * u_inf ** 2, rho * u_inf
-        group["delta_mean"] = pp.case_scales(solved[group["reference"]][0])["delta_mean"]
+        group["x_unit"] = pp.x_unit(pp.case_scales(solved[group["reference"]][0]))
 
         def evaluate(name, height):
             groups_h = next((g for h, g in (raw.get(name) or {}).items()

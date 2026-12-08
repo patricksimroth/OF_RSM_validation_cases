@@ -438,7 +438,7 @@ def plot_overview(budget, spec, out_path, nu, scales):
         pp.log_y_delta_axis(ax_a)
         ax_a.set_ylabel(r"$y/\delta$")
         ax_b.set_ylim(0.0, YPLUS_MAX)
-        ax_b.set_ylabel(r"$y^+$")
+        ax_b.set_ylabel(r"$y^{+}$")
         set_viscous_axis([ax_b], [(terms[t][near] * visc, y_plus[near]) for t in names],
                          stem)
         for ax, tag in ((ax_a, "(a)"), (ax_b, "(b)")):
@@ -522,7 +522,7 @@ def symlog_ticks(linthresh, lo, hi, n_max=4):
 VALUE_CAP = 3.0
 
 GRID_MODES = {"ydelta": (r"$y/\delta$", Y_DELTA_MIN, Y_DELTA_MAX),
-              "yplus": (r"$y^+$", 0.0, YPLUS_MAX)}
+              "yplus": (r"$y^{+}$", 0.0, YPLUS_MAX)}
 
 
 def term_curve(prof, spec, term, mode, nu, scales):

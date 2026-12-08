@@ -18,8 +18,8 @@ import _pp_common as pp
 SUMMARY_SECTIONS = (
     ("along_plate", "Along the plate", "q(x) per approach and h⁺, one line per core size"),
     ("error_along_plate", "Error along the plate", "relative deviation from blockMesh"),
-    ("error_vs_core", "Error over the core cell size", "at x = 0.97 m and RMS over the plate"),
-    ("cost", "Cost", "plate-RMS C_f error over the cell count"),
+    ("error_vs_core", "Error over the core cell size", "at x = 0.97 m and L1 over the plate"),
+    ("cost", "Cost", "L1 C_f error over the cell count"),
     ("wall_law", "Law of the wall", "u⁺ over y⁺ at x = 1 m"),
     ("prism_coverage", "Prism coverage", "stack top over the boundary-layer regions"),
     ("cv_balance", "Control-volume balance",

@@ -274,7 +274,7 @@ def plot_uplus_yplus(theory, models_data, output_dir, coles=None, manifest=None)
     os.makedirs(output_dir, exist_ok=True)
     index = pp.combo_index(manifest)
     groups = pv.layout(sorted(models_data), index)
-    refs = [(10 ** theory["log_y_inner"], theory["u_plus"], "-", r"$u^+ = y^+$"),
+    refs = [(10 ** theory["log_y_inner"], theory["u_plus"], "-", r"$u^{+} = y^{+}$"),
             (10 ** theory["log_y_log"], theory["u_plus"], "--", "log law")]
     if coles is not None:
         refs.append((coles[:, 0], coles[:, 1], "-.", "Coles"))
@@ -317,7 +317,7 @@ def plot_uplus_yplus(theory, models_data, output_dir, coles=None, manifest=None)
                 ax.set_xlim(0.1, 1e5)
                 ax.set_ylim(0, 30)
         pp.label_grid(axes, [pp.fmt_hplus(r) if r is not None else "" for r in rows],
-                      cols, r"$u^+$", r"$y^+$")
+                      cols, r"$u^{+}$", r"$y^{+}$")
         handles = [pp.line_handle(lab, style[lab][0], "-", style[lab][1])
                    for lab in group["order"] if lab in plotted]
         if reference:
