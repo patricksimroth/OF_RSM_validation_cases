@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Report figure of the reference mesh: bilder/verification_reference_mesh_{domain,leading_edge}.pdf.
 
-ParaView renders the blockMesh of the archived SSG/LRR run (pvbatch, camera fitted exactly
-to each window), matplotlib adds the axes:
+ParaView renders the fine blockMesh of the verification section (archived SSG/LRR run in
+SSGLRR/_fine_blockMesh/; pvbatch, camera fitted exactly to each window), matplotlib adds the
+axes (Re_x and y/delta_mean, drawn to scale):
     .venv/bin/python3 turbulentFlatPlate/studies/core_refinement/reference_mesh.py
 The script runs itself under pvbatch for the rendering (--render).
 """
@@ -17,8 +18,8 @@ STUDY = REPO / "results" / "turbulentFlatPlate" / "SSGLRR"
 BILDER = REPO / "documentation" / "report_latex" / "bilder"
 IMAGE = (4200, 1800)
 WINDOWS = {
-    "domain": ((-1.0 / 3.0, 2.0, 0.0, 1.0), 0.5, 0.25, 1.5),
-    "leading_edge": ((-0.035, 0.035, 0.0, 0.03), 0.01, 0.01, 2.5),
+    "domain": ((-1.0 / 3.0, 2.0, 0.0, 1.0), 2.0, 20.0, 1.5),
+    "leading_edge": ((-0.035, 0.035, 0.0, 0.03), 0.05, 0.5, 2.5),
 }
 
 
@@ -66,9 +67,7 @@ def render(foam, specs):
 
 
 def reference_run():
-    manifest = json.loads((STUDY / "study_manifest.json").read_text())
-    combo = next(c for c in manifest["combos"] if c["approach"] == "blockMesh")
-    return STUDY / "_rundata" / combo["run_dir"]
+    return next((STUDY / "_fine_blockMesh" / "_rundata").glob("*__blockMesh*"))
 
 
 def compose(png, window, x_step, y_step, output):
@@ -79,19 +78,22 @@ def compose(png, window, x_step, y_step, output):
     import _pp_common as pp
 
     pp.report_style()
-    x0, x1, y0, y1 = window
+    scales = pp.case_scales(reference_run())
+    x_unit, delta = pp.x_unit(scales), scales["delta_mean"]
+    x0, x1 = pp.plate_limits(scales, *window[:2])
+    y0, y1 = window[2] / delta, window[3] / delta
     image = plt.imread(png)[..., :3].mean(axis=-1)
     fig, ax = plt.subplots(figsize=(pp.REPORT_WIDTH_IN, 0.43 * pp.REPORT_WIDTH_IN + 0.5))
     ax.imshow(image, cmap="gray", vmin=0.0, vmax=1.0, extent=(x0, x1, y0, y1),
               interpolation="none", origin="upper")
     ax.set_xlim(x0, x1)
     ax.set_ylim(y0, y1)
-    ax.set_aspect("equal")
+    ax.set_aspect(delta / x_unit)
     ax.grid(False)
     ax.xaxis.set_major_locator(MultipleLocator(x_step))
     ax.yaxis.set_major_locator(MultipleLocator(y_step))
-    ax.set_xlabel(r"$x$ [m]")
-    ax.set_ylabel(r"$y$ [m]")
+    ax.set_xlabel(pp.X_PLATE_LABEL)
+    ax.set_ylabel(r"$y/\bar\delta$")
     fig.savefig(output)
     plt.close(fig)
     print(output)
