@@ -81,6 +81,11 @@ COMPARISONS = (
     {"name": "gradSchemes_SALSA_upwind_gmshTri_hplus548_Lnom0p18", "study": "SALSA_upwind",
      "schemes": "upwind", "select": GRAD_SELECT,
      "members": grad_members("gradSchemes_SALSA_upwind")},
+    {"name": "gradSchemes_SSGLRR_gmshTri_hplus548_Lnom0p18", "study": "SSGLRR",
+     "schemes": "base", "select": GRAD_SELECT, "members": grad_members("gradSchemes_SSGLRR")},
+    {"name": "gradSchemes_SSGLRR_upwind_gmshTri_hplus548_Lnom0p18", "study": "SSGLRR_upwind",
+     "schemes": "upwind", "select": GRAD_SELECT,
+     "members": grad_members("gradSchemes_SSGLRR_upwind")},
 )
 
 LETTERS = "ABCDEFGHIJKL"
@@ -122,7 +127,7 @@ CAPTIONS = {
         " summary/error_along_plate/), one line per run; dotted black: $x_\\mathrm{crit}$,"
         " where the analytical $\\delta_{99}$ reaches the prism-stack height; grey verticals"
         " A, B, ...: the profile stations. Below: one column per station (title: letter and"
-        " $x/\\bar\\delta$), rows $U_x/U_\\infty$, $\\nu_t/\\nu$, $k$, $\\overline{u'u'}$,"
+        " $Re_x$), rows $U_x/U_\\infty$, $\\nu_t/\\nu$, $k$, $\\overline{u'u'}$,"
         " $\\overline{v'v'}$, $\\overline{w'w'}$, $-\\overline{u'v'}$ over $y/\\delta$"
         " ($\\delta$ the analytical $\\delta_{99}$ at the station; square-root axis up to"
         " 1.1 times the largest $\\delta_{99}$ of the runs); black"
@@ -254,7 +259,7 @@ def load(comparison):
             "stations": stations, "u_inf": u_inf, "nu": nu, "styles": styles, "y_top": y_top,
             "model": model, "schemes": comparison.get("schemes") or pp.study_schemes(results),
             "omega_inf": pp._read_internal_field(base["case"] / "0.orig" / "omega"),
-            "delta_mean": pp.flow_scales(u_inf, nu)["delta_mean"],
+            "x_unit": pp.x_unit({"u_inf": u_inf, "nu": nu}),
             "stacks": sorted({r["h_stack"] for r in others if r["h_stack"]})}
 
 
@@ -317,11 +322,11 @@ class Layout:
 
 
 def draw_errors(lay, data):
-    base, runs, dm = data["base"], data["runs"], data["delta_mean"]
+    base, runs, dm = data["base"], data["runs"], data["x_unit"]
     xlim = (an.PLATE[0] / dm, 2.0 / dm)
-    for i, (ax, (key, _symbol, error)) in enumerate(zip(lay.err, an.ERROR_QUANTITIES)):
+    for i, (ax, (key, _symbol)) in enumerate(zip(lay.err, an.ERROR_QUANTITIES)):
         for slot, r in enumerate(runs):
-            curve = error(r, base)
+            curve = an.plate_error(r, base, key)
             if curve is None:
                 continue
             xi = curve[0] / dm
@@ -402,7 +407,7 @@ def profile_panel(ax, data, station, curves, ref, cap, log=False):
 def label_columns(lay, data):
     for j, s in enumerate(data["stations"]):
         lay.grid[0][j].set_title(f"{LETTERS[j]}:  {pp.X_PLATE_LABEL} = "
-                                 f"{s / data['delta_mean']:.0f}", fontweight="bold")
+                                 f"{s / data['x_unit']:.2g}", fontweight="bold")
     for i, row in enumerate(lay.grid):
         for ax in row[1:]:
             ax.tick_params(labelleft=False)
@@ -573,7 +578,7 @@ def write_captions(drawn):
     lines = ["# Case-set comparisons",
              "",
              "Caption drafts for case_sets.py (not report figures; the figures carry no titles).",
-             "Normalisation as everywhere: $x/\\bar\\delta$ and $L_\\mathrm{nom}/\\bar\\delta$ with"
+             "Normalisation as everywhere: $Re_x = U_\\infty x/\\nu$ and $L_\\mathrm{nom}/\\bar\\delta$ with"
              " $\\bar\\delta$ the analytical $\\delta_{99}$ averaged over the plate, $h^+$ with the"
              " analytical $u_\\tau$ at x = 2 m.",
              ""]

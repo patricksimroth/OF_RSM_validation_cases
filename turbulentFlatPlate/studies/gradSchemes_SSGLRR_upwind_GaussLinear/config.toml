@@ -1,0 +1,22 @@
+# Study: gradient-scheme test on gmshTri, nPrisms 40 (h+ 548), SSGLRROmega2019,
+# first-order upwind convection (as core_refinement_SSGLRR_upwind).
+# gradSchemes: Gauss linear (control, base set unchanged) (overlay/system/fvSchemes,
+# byte-identical to gradSchemes_SALSA_upwind_GaussLinear).
+# Same meshes as the gmshTri nPrisms 40 combos of studies/core_refinement_SSGLRR (4 core sizes);
+# no blockMesh baseline: compare with the blockMesh reference of results/turbulentFlatPlate/SSGLRR_upwind.
+#
+# Run:   ./run_study.sh turbulentFlatPlate/studies/gradSchemes_SSGLRR_upwind_GaussLinear --isolated
+
+models = ["SSGLRROmega2019"]
+approach = ["gmshTri"]
+
+[params]
+firstLayerThickness = 1.0e-06
+expansionRatio = 1.17
+nPrisms = 40
+
+[params.gmshTri]
+wallCellSize = [0.005, 0.0025, 0.00125, 0.000625]
+farCellSize = 0.06
+distMin = 0.01
+distMax = 0.4
