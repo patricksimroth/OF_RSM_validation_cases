@@ -1,0 +1,21 @@
+# blockMesh reference with the prism stack's near-wall cells, SSG/LRR with first-order
+# upwind.  Same mesh as studies/blockMesh_stackRef_SSGLRR (see its config for the
+# reason), same fvSchemes as studies/core_refinement_SSGLRR_upwind.
+#
+# overlay/system/mapFieldsSource starts it from the previous baseline of
+# results/turbulentFlatPlate/SSGLRR_upwind.
+#
+# Run:   ./run_study.sh turbulentFlatPlate/studies/blockMesh_stackRef_SSGLRR_upwind --isolated
+
+models = ["SSGLRROmega2019"]
+approach = "blockMesh"
+
+[params.blockMesh]
+firstLayerThickness = 1.0e-06
+nStackCells = 40
+stackRatio = 1.17
+n_y = 125
+n_x = 420
+gradingX = 30
+n_x_symmetry = 64
+dxSymmetryLE = 0.0005574

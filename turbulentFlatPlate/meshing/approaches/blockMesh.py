@@ -11,7 +11,7 @@ dict itself).
 """
 import re
 
-from ..common import run_foam, stack_expansion_ratio
+from ..common import run_foam, stack_expansion_ratio, stack_total_thickness
 from .base import Approach, ApproachError
 
 # Wall-normal extent of both blocks: y 0..3 in blockMeshDict at scale 1/3.
@@ -30,18 +30,40 @@ class BlockMeshApproach(Approach):
     # (4.8 mm at x = 0) by one ratio ending in a cell of that size at x = 0.
     # Matching it to a fine plate cell (0.56 mm on both sides) diverges within
     # ~150 iterations for every model; refining only one side is stable.
+    # nStackCells > 0 makes the lowest nStackCells of the n_y cells identical to
+    # a prism stack of ratio stackRatio; the rest continue from its last cell
+    # with one ratio that fills the domain height.
     defaults = {"firstLayerThickness": 1.0e-06, "n_y": 193, "n_x": 248,
-                "n_x_symmetry": 24, "gradingX": 3.0, "dxSymmetryLE": 0.0}
+                "n_x_symmetry": 24, "gradingX": 3.0, "dxSymmetryLE": 0.0,
+                "nStackCells": 0, "stackRatio": 1.17}
 
     def generate(self, target_case, params):
         params = self.validate(params)
         # n_y cells growing by r fill the height like an n_y-layer prism stack;
         # simpleGrading is last/first cell = r**(n_y - 1).
         n_y = params["n_y"]
-        ratio = stack_expansion_ratio(params["firstLayerThickness"],
-                                      DOMAIN_HEIGHT, n_y)
-        grading = ratio ** (n_y - 1)
-        dict_params = {"GRADING": f"{grading:.10g}", "n_y": n_y,
+        first, n_stack = params["firstLayerThickness"], params["nStackCells"]
+        wall_normal = {}
+        if n_stack > 0:
+            if n_stack >= n_y:
+                raise ApproachError(f"nStackCells {n_stack} must be below n_y {n_y}")
+            r_stack, n_outer = params["stackRatio"], n_y - n_stack
+            height = stack_total_thickness(first, r_stack, n_stack)
+            last = first * r_stack ** (n_stack - 1)
+            # The outer cells are last*r, last*r^2, ...: with `last` itself they
+            # are an (n_outer + 1)-cell stack.
+            r_outer = stack_expansion_ratio(last, DOMAIN_HEIGHT - height + last,
+                                            n_outer + 1)
+            grading = (f"(({height / DOMAIN_HEIGHT:.12g} {n_stack} "
+                       f"{r_stack ** (n_stack - 1):.12g})"
+                       f"({1.0 - height / DOMAIN_HEIGHT:.12g} {n_outer} "
+                       f"{r_outer ** (n_outer - 1):.12g}))")
+            wall_normal = {"stackHeight": height, "outerRatio": round(r_outer, 5)}
+        else:
+            ratio = stack_expansion_ratio(first, DOMAIN_HEIGHT, n_y)
+            grading = ratio ** (n_y - 1)
+        dict_params = {"GRADING": grading if n_stack > 0 else f"{grading:.10g}",
+                       "n_y": n_y,
                        "n_x": params["n_x"], "n_x_symmetry": params["n_x_symmetry"],
                        "GRADING_X": f'{params["gradingX"]:.10g}'}
         n_x, g_x = params["n_x"], params["gradingX"]
@@ -66,5 +88,6 @@ class BlockMeshApproach(Approach):
         match = re.search(r"^\s*nCells:\s+(\d+)",
                           (target_case / "log.blockMesh").read_text(), re.M)
         return {"tool": "blockMesh", "params": params,
-                "GRADING": round(grading, 4), **leading_edge,
+                "GRADING": grading if n_stack > 0 else round(grading, 4),
+                **wall_normal, **leading_edge,
                 "nCells": int(match.group(1)) if match else None}

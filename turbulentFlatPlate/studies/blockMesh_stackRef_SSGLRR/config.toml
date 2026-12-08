@@ -1,0 +1,28 @@
+# blockMesh reference with the prism stack's near-wall cells (SSG/LRR, base schemes).
+# The lowest 40 cells are those of the prism stacks (1e-6 m, ratio 1.17, 3.13 mm = the
+# nPrisms 40 stack), the 85 cells above grow by 1.058, close to the ratio 1.0585 of the
+# current baseline.  Streamwise distribution = current baseline (0.56 mm on both sides of
+# x = 0).
+#
+# Why: every SSG/LRR prism mesh has a Cf about 0.7 % below the old baseline.  The velocity
+# shift arises at y+ 3-25 and is put down to the stack's ratio 1.17 against 1.0585.  This
+# run tests that: compare it with the nPrisms 50 runs of results/turbulentFlatPlate/SSGLRR
+# upstream of x_crit (target: within about 0.1 %, as SALSA on the old baseline).
+#
+# overlay/system/mapFieldsSource starts it from the archived baseline, because the fine
+# leading edge diverges from uniform fields.
+#
+# Run:   ./run_study.sh turbulentFlatPlate/studies/blockMesh_stackRef_SSGLRR --isolated
+
+models = ["SSGLRROmega2019"]
+approach = "blockMesh"
+
+[params.blockMesh]
+firstLayerThickness = 1.0e-06
+nStackCells = 40
+stackRatio = 1.17
+n_y = 125
+n_x = 420
+gradingX = 30
+n_x_symmetry = 64
+dxSymmetryLE = 0.0005574
