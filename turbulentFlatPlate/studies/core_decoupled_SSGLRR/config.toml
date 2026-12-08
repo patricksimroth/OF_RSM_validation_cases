@@ -1,0 +1,44 @@
+# Study: core one refinement step finer than the prism stack (hanging nodes),
+# SSG/LRR-RSM-w2019-SD, base_case schemes.
+#
+# Run:   ./run_study.sh turbulentFlatPlate/studies/core_decoupled_SSGLRR --isolated
+#
+# nPrisms 40 (h+ 548).  Prisms 2.5 mm wide (L_nom/delta 0.18 of core_refinement),
+# core next to the stack 1.25 mm (0.09): coreRefinement = 1, two core faces per
+# prism top.  snappyHN / snappy45HN castellate at wallLevel 4 with refineDistance
+# 0.025 (the 1.25 mm meshes of core_refinement) and merge the prism columns in
+# pairs; gmshTriHN / gmshHexHN build the stack in Python and mesh the core with gmsh.
+# No blockMesh baseline: compare with the blockMesh reference of
+# results/turbulentFlatPlate/SSGLRR.  The coupled 2.5 / 1.25 mm runs to compare
+# with are the nPrisms 40 combos there.
+# 4 approaches = 4 combos.
+
+models = ["SSGLRROmega2019"]
+approach = ["snappyHN", "gmshTriHN", "gmshHexHN", "snappy45HN"]
+
+[params]
+firstLayerThickness = 1.0e-06
+expansionRatio = 1.17
+nPrisms = 40
+coreRefinement = 1
+
+[params.snappyHN]
+backgroundCellSize = 0.02
+wallLevel = 3
+refineDistance = 0.05
+
+[params.snappy45HN]
+wallLevel = 3
+refineDistance = 0.05
+
+[params.gmshTriHN]
+prismCellSize = 0.0025
+farCellSize = 0.06
+distMin = 0.01
+distMax = 0.4
+
+[params.gmshHexHN]
+prismCellSize = 0.0025
+farCellSize = 0.06
+distMin = 0.01
+distMax = 0.4

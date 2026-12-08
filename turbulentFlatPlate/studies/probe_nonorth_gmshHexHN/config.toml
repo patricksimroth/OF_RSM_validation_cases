@@ -1,0 +1,21 @@
+# Probe: influence of the non-orthogonality correction on the hanging-node
+# gmshHexHN mesh of core_decoupled_SSGLRR (prisms 2.5 mm, core 1.25 mm, nPrisms 40,
+# max non-orthogonality ~72 deg at the stack top), SSG/LRR, base schemes.
+# This one: base_case, uncorrected (control).
+#
+# Run:   ./run_study.sh turbulentFlatPlate/studies/probe_nonorth_gmshHexHN --isolated
+
+models = ["SSGLRROmega2019"]
+approach = "gmshHexHN"
+
+[params]
+firstLayerThickness = 1.0e-06
+expansionRatio = 1.17
+nPrisms = 40
+coreRefinement = 1
+
+[params.gmshHexHN]
+prismCellSize = 0.0025
+farCellSize = 0.06
+distMin = 0.01
+distMax = 0.4
