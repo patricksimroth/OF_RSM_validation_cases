@@ -72,7 +72,9 @@ MODELS = {
         "omitted": " faceLimited is omitted: its two solved runs ($L_\\mathrm{nom}/\\bar\\delta$ ="
                    " 0.36 base, 0.18 upwind) stopped at the iteration cap with $C_D$ 38-39 % low;"
                    " the other six were not run. leastSquares diverges at"
-                   " $L_\\mathrm{nom}/\\bar\\delta$ = 0.36 (base schemes).",
+                   " $L_\\mathrm{nom}/\\bar\\delta$ = 0.36 (base schemes); Gauss pointLinear at"
+                   " $L_\\mathrm{nom}/\\bar\\delta$ = 0.36 hit the iteration cap in both sets and is"
+                   " left out.",
         "reference": "the blockMesh reference of the same scheme set (Gauss linear) of"
                      " results/SSGLRR resp. SSGLRR_upwind",
         "machine": "One workstation, 4 MPI ranks per run and up to four runs at once, so (b)"
