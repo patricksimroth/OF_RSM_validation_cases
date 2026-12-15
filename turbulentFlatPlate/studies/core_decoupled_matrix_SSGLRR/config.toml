@@ -1,0 +1,35 @@
+# Study: hanging-node matrix, gmshTriHN only - core 1 to 3 refinement steps
+# finer than the prism columns, SSG/LRR-RSM-w2019-SD, base_case schemes.
+#
+# Run:   ./run_study.sh turbulentFlatPlate/studies/core_decoupled_matrix_SSGLRR --isolated
+#
+# nPrisms 40 (h+ 548).  Completes the prism-width x core-size matrix of
+# core_decoupled_SSGLRR (prisms 2.5 mm / core 1.25 mm) above its diagonal
+# (the coupled gmshTri nPrisms 40 runs of results/turbulentFlatPlate/SSGLRR):
+#   prisms 5 mm    -> core 2.5 / 1.25 / 0.625 mm  (coreRefinement 1 / 2 / 3)
+#   prisms 2.5 mm  -> core 0.625 mm               (coreRefinement 2)
+#   prisms 1.25 mm -> core 0.625 mm               (coreRefinement 1)
+# L_nom/delta: 0.36 / 0.18 / 0.09 / 0.045 for 5 / 2.5 / 1.25 / 0.625 mm.
+# No blockMesh baseline: compare with the blockMesh reference of
+# results/turbulentFlatPlate/SSGLRR.
+# 5 combos.
+
+models = ["SSGLRROmega2019"]
+approach = "gmshTriHN"
+
+[params]
+firstLayerThickness = 1.0e-06
+expansionRatio = 1.17
+nPrisms = 40
+
+[params.gmshTriHN]
+farCellSize = 0.06
+distMin = 0.01
+distMax = 0.4
+sets = [
+    { prismCellSize = 0.005, coreRefinement = 1 },
+    { prismCellSize = 0.005, coreRefinement = 2 },
+    { prismCellSize = 0.005, coreRefinement = 3 },
+    { prismCellSize = 0.0025, coreRefinement = 2 },
+    { prismCellSize = 0.00125, coreRefinement = 1 },
+]
