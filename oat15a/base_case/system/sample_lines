@@ -1,0 +1,94 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2512                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+
+// here on z-direction (not normal to wall), in the mid-plane of the one cell in y,
+// starting 0.5 mm inside the airfoil so that the first point is the wall on every mesh
+sample_lines
+{
+        type             sets;
+        libs             (sampling);
+        log              false;
+        executeControl   writeTime;
+        executeInterval  1;
+        writeControl     writeTime;
+        writeInterval    1;
+        setFormat        csv;
+        fields          (p U UMean pMean UPrime2Mean pPrime2Mean rho Ma gradU nut $modelFields);
+        timeStart        0.6;
+        sets
+        {
+            xc_028
+            {
+                type face;
+                axis z;
+                start (0.28 -0.01875 0.0639);
+                end (0.28 -0.01875 0.15);
+            }
+
+            xc_045
+            {
+                type face;
+                axis z;
+                start (0.45 -0.01875 0.0672);
+                end (0.45 -0.01875 0.15);
+            }
+
+            xc_06
+            {
+                type face;
+                axis z;
+                start (0.6 -0.01875 0.0620);
+                end (0.6 -0.01875 0.15);
+            }
+
+            xc_075
+            {
+                type face;
+                axis z;
+                start (0.75 -0.01875 0.0466);
+                end (0.75 -0.01875 0.15);
+            }
+
+            // shift by the approx. mismatch in shock position compared to the exp. data
+            xc_05
+            {
+                type face;
+                axis z;
+                start (0.5 -0.01875 0.0664);
+                end (0.5 -0.01875 0.15);
+            }
+
+            xc_065
+            {
+                type face;
+                axis z;
+                start (0.65 -0.01875 0.0583);
+                end (0.65 -0.01875 0.15);
+            }
+
+            xc_08
+            {
+                type face;
+                axis z;
+                start (0.8 -0.01875 0.0386);
+                end (0.8 -0.01875 0.15);
+            }
+
+            // compare to line sample normal to the surface for the most extreme case, difference is neglectable
+            /*
+            xc_075_normal
+            {
+                type face;
+                axis distance;
+
+                start (0.75 -0.01875 0.047);
+                end   (0.7652 -0.01875 0.1489);
+            }
+            */
+        }
+}

@@ -1,0 +1,252 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2512                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+application     rhoPimpleFoam;
+
+startFrom       latestTime;
+
+startTime       0;
+
+stopAt          endTime;
+
+endTime         1.0;
+
+deltaT          5e-7;
+
+writeControl    adjustable;
+
+writeInterval   2e-3;
+
+// the reference case has 0 here, i.e. keeps all 500 write times; every series the
+// post-processing needs is in postProcessing/, 2 leaves a safe restart point
+purgeWrite      2;
+
+writeFormat     binary;
+
+writePrecision   8;
+
+writeCompression off;
+
+timeFormat      general;
+
+timePrecision   6;
+
+runTimeModifiable true;
+
+adjustTimeStep  yes;
+
+maxCo           0.95;
+
+maxDeltaT       1e-6;
+
+libs
+(
+    "/home/patrick/OpenFOAM/patrick-v2512/run/test_cases/src/SSGLRROmega2019/lib/libSSGLRROmega2019Compressible.so"
+    "/home/patrick/OpenFOAM/patrick-v2512/run/test_cases/src/SpalartAllmarasSALSA/lib/libSpalartAllmarasSALSACompressible.so"
+);
+
+#include "<constant>/flowConditions"
+#include "modelFields"
+
+functions
+{
+    pressure
+    {
+        type            pressure;
+        libs            (fieldFunctionObjects);
+        mode            totalCoeff;
+        pInf            $pOut;
+        rhoInf          $rhoInlet;
+
+        Ux      #eval{$Uinlet * cos(degToRad($alpha))};
+        Uz      #eval{$Uinlet * sin(degToRad($alpha))};
+
+        UInf         ($Ux 0 $Uz);
+
+        writeFields     false;
+        executeControl  writeTime;
+        executeInterval 1;
+        writeControl    writeTime;
+        writeInterval   1;
+    }
+
+    forces
+    {
+        type            forceCoeffs;
+        libs            (forces);
+        writeControl    timeStep;
+        writeInterval   1;
+        log             false;
+
+        patches
+        (
+            airfoil
+        );
+
+        // taken from: https://develop.openfoam.com/Development/openfoam/-/blob/OpenFOAM-v2512/tutorials/incompressible/pimpleFoam/LES/NACA4412/system/forceCoeffs
+        liftDir         (
+                            #eval{-sin(degToRad($alpha))}
+                            0 
+                            #eval{cos(degToRad($alpha))}
+                        );
+        dragDir         (
+                            #eval{cos(degToRad($alpha))}
+                            0 
+                            #eval{sin(degToRad($alpha))}
+                        );
+        pitchAxis   (0 1 0);
+        CofR        (0.25 0 0); // center of rotation at 25% chord
+        rhoInf      $rhoInlet;
+        magUInf     $Uinlet;
+        lRef        1;
+        Aref        0.0375;   // projected area of the airfoil
+    }
+
+    Mach
+    {
+        type            MachNo;
+        libs            (fieldFunctionObjects);
+        field           U;
+        log             true;
+        executeControl  writeTime;
+        executeInterval 1;
+        writeControl    writeTime;
+        writeInterval   1;
+    }
+
+    wallShearStress
+    {
+        type            wallShearStress;
+        libs            (fieldFunctionObjects);
+        patches         (airfoil);
+        log             true;
+        executeControl  writeTime;
+        executeInterval 1;
+        writeControl    writeTime;
+        writeInterval   1;
+    }
+
+    surface
+    {
+        // airfoil data every writeInterval = 0.002 s (500 Hz), starting at t = 0.6 s
+        type            surfaces;
+        libs            (sampling);
+        timeStart       0.6;
+        executeControl  writeTime;
+        executeInterval 1;
+        writeControl    writeTime;
+        writeInterval   1;
+
+        surfaceFormat   raw;
+        fields          (total(p)_coeff yPlus p rho T wallShearStress);
+
+        formatOptions
+        {
+            raw
+            {
+                normal true;
+            }
+        }
+
+        surfaces
+        {
+            airfoil
+            {
+                type            patch;
+                patches         (airfoil);
+                interpolate     true;
+                invariant       true;
+            }
+        }
+    }
+
+    yPlus
+    {
+        type            yPlus;
+        libs            (fieldFunctionObjects);
+        log             true;
+        writeFields     false;
+        executeControl  timeStep;
+        executeInterval 1;
+        writeControl    timeStep;
+        writeInterval   1;
+    }
+
+    fieldAverage
+        {
+            type             fieldAverage;
+            libs             (fieldFunctionObjects);
+            executeControl   timeStep;
+            executeInterval  1;
+            writeControl     writeTime;
+            writeInterval    1;
+            timeStart        0.6;
+
+            fields
+            (
+                U
+                {
+                    mean        on;
+                    prime2Mean  on;
+                    base        time;
+                }
+
+                p
+                {
+                    mean        on;
+                    prime2Mean  on;
+                    base        time;
+                }
+            );
+        }
+    Co
+    {
+        type            CourantNo;
+        libs            (fieldFunctionObjects);
+        executeControl  writeTime;
+        executeInterval 1;
+        writeControl    writeTime;
+        writeInterval   1;
+    }
+   
+    solverInfo
+    {
+        type            solverInfo;
+        libs            ("libutilityFunctionObjects.so");
+        fields          (U p e $solvedFields);
+        writeResidualFields no;
+        executeControl  timeStep;
+        executeInterval 1;
+        writeControl    timeStep;
+        writeInterval   1;
+    }
+
+    gradU
+    {
+        type             grad;
+        libs             (fieldFunctionObjects);
+        field            U;
+        result           gradU;
+        executeControl   writeTime;
+        executeInterval  1;
+        writeControl     writeTime;
+        writeInterval    1;
+    }
+
+    #include "sample_lines"
+}
+
+// ************************************************************************* //

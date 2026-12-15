@@ -1,0 +1,19 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2512                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+// Included by 0.orig/{U,p,T} and system/controlDict: the only place to change the
+// angle of attack (validation data exist for 2.5 and 3.5 deg).
+// Ma = 0.73, Re_c = 3e6 (Jacquin et al. 2009), chord c = 1 m in the x-z plane.
+
+alpha           3.5;            // angle of attack [deg]
+Uinlet          242.16629;      // free stream velocity
+pOut            75230;          // free stream static pressure
+Tinlet          273;            // free stream static temperature
+rhoInlet        0.957837;       // free stream density, p/(R T)
+// nu = mu/rho = 7.7319e-5/0.957837 = 8.07225e-5, set in thermophysicalProperties
+
+// ************************************************************************* //

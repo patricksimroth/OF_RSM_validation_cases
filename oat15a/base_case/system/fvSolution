@@ -1,0 +1,84 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2512                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      fvSolution;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+solvers
+{
+    p
+    {
+        solver          GAMG;
+        smoother        GaussSeidel;
+        tolerance       1e-8;
+        relTol          0.01;
+        minIter         1;
+    }
+
+    pFinal
+    {
+        $p;
+        relTol          0;
+    }
+
+    "(rho|k|omega|U|e|R|nuTilda)"
+    {
+        solver          PBiCGStab;
+        preconditioner  DILU;
+        tolerance       1e-8;
+        relTol          0.01;
+        minIter         1;
+    }
+
+    "(rho|k|omega|U|e|R|nuTilda)Final"
+    {
+        $U;
+        relTol          0;
+    }
+}
+
+
+PIMPLE
+{
+    momentumPredictor   yes;
+    transonic           yes;
+    nOuterCorrectors    25;
+    nCorrectors         1;
+    nNonOrthogonalCorrectors 2;
+    consistent          yes;
+
+    residualControl
+    {
+        "(U|p|e|nuTilda|omega|R)"
+        {
+            relTol          0;
+            tolerance       1.0e-5;
+        }
+    }
+}
+
+relaxationFactors
+{ 
+    equations
+    {
+        "(U|nuTilda|e|p|rho|omega|R).*"     0.7;
+
+        // The pattern also matches the final iteration (UFinal, nuTildaFinal, ...), as in the
+        // reference case.  The turbulence equations are solved only there, so they follow the
+        // time derivative at 1/(1 + 1.5 (1/0.7 - 1)) = 61 % of the physical rate, whatever the
+        // time step (checked: free-stream decay of omega).  This line restores 100 %:
+        // "(U|nuTilda|e|p|rho|omega|R)Final"  1;
+    }
+}
+
+// ************************************************************************* //

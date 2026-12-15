@@ -1,0 +1,53 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2512                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volScalarField;
+    object      omega;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+dimensions      [0 0 -1 0 0 0 0];
+
+// Free stream of the TMR (https://tmbwg.github.io/turbmodels/rsm-ssglrr.html), as on the
+// flat plate, with a_inf = U/Ma = 331.735 m/s and nu = 8.07225e-05 m2/s:
+//   R_11 = R_22 = R_33 = 6e-9 a_inf^2,  omega = 1e-6 a_inf^2/nu  ->  nut/nu = 0.009
+// The repo's k = 8.8 and omega = 36.1 (not read by SALSA) would mean nut/nu = 3019.
+internalField   uniform 1363.29;
+
+boundaryField
+{
+    inlet_outlet
+    {
+        type            freestream;
+        freestreamValue $internalField;
+    }
+
+    airfoil
+    {
+        // 6 nu/(beta1 d^2) with beta1 = 0.075/10 is the TMR wall value 10*6 nu/(0.075 d^2)
+        type            omegaWallFunction;
+        blending        stepwise;
+        beta1           0.0075;
+        value           $internalField;
+    }
+
+    front
+    {
+        type            empty;
+    }
+
+    back
+    {
+        type            empty;
+    }
+}
+
+// ************************************************************************* //

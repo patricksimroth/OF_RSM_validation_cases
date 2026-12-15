@@ -1,0 +1,53 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2512                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volVectorField;
+    object      U;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+
+#include "<constant>/flowConditions"
+
+Ux              #eval{ $Uinlet * cos(degToRad($alpha)) };
+Uz              #eval{ $Uinlet * sin(degToRad($alpha)) };
+
+Uinfinity         ($Ux 0.0 $Uz);
+
+dimensions      [0 1 -1 0 0 0 0];
+
+internalField   uniform $Uinfinity;
+
+boundaryField
+{
+    inlet_outlet
+    {
+        type            freestreamVelocity;
+        freestreamValue uniform $Uinfinity;
+    }
+
+    airfoil
+    {
+        type            noSlip;
+    }
+
+    front
+    {
+        type            empty;
+    }
+
+    back
+    {
+        type            empty;
+    }
+}
+
+// ************************************************************************* //

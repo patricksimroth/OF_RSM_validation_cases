@@ -10,6 +10,7 @@ run/<case>/<model>__<tag> and lets the selected approach generate the mesh.
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import shutil
@@ -33,6 +34,8 @@ def load_config(study_dir):
 
 
 def format_value(value):
+    if isinstance(value, (list, tuple)):
+        return "_".join(format_value(v) for v in value)
     if isinstance(value, bool):
         text = str(value).lower()
     elif isinstance(value, float):
@@ -88,6 +91,9 @@ def copy_tree(src, dst):
 # (purgeWrite 1).
 ARCHIVE_DIRS = ("0.orig", "system", "constant", "postProcessing", "meshLogs")
 ARCHIVE_GLOBS = ("log.*", "p.foam")
+# Larger files are archived as <name>.gz: an oat15a solver log reaches 3 GB, a
+# flat-plate one stays below 50 MB.
+ARCHIVE_GZIP_BYTES = 200e6
 ARCHIVE_README = """\
 # Regenerating this study's figures
 
@@ -154,8 +160,14 @@ def archive_run_data(run_case_dir, dest_root):
             copy_tree(latest, dest / latest.name)
         for pattern in ARCHIVE_GLOBS:
             for src in run.glob(pattern):
-                if src.is_file():
-                    dest.mkdir(parents=True, exist_ok=True)
+                if not src.is_file():
+                    continue
+                dest.mkdir(parents=True, exist_ok=True)
+                if src.stat().st_size > ARCHIVE_GZIP_BYTES:
+                    with open(src, "rb") as raw, gzip.open(
+                            dest / f"{src.name}.gz", "wb", compresslevel=4) as packed:
+                        shutil.copyfileobj(raw, packed, 1 << 20)
+                else:
                     shutil.copy2(src, dest / src.name)
 
     return sum(f.stat().st_size for f in dest_root.rglob("*") if f.is_file())

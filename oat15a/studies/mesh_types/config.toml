@@ -1,0 +1,13 @@
+# Study: SALSA and SSG/LRR on the blockMesh reference and the two unstructured meshes.
+#
+# Run:   ./zih.sh push; ./zih.sh submit mesh_types        (cluster, days per run)
+#        ./run_study.sh oat15a/studies/mesh_types --isolated --mesh-only    (meshes only, 15 min)
+#
+# Mesh parameters: `defaults` in oat15a/meshing/airfoil_mesh.py.  Add e.g.
+#     [params.gmshTri]
+#     wallCellSize = [0.005, 0.0025]
+# for a sweep.  Other case settings (alpha in constant/flowConditions, endTime in
+# system/controlDict, ranks) go into overlay/ beside this file.
+
+models = ["SpalartAllmarasSALSA", "SSGLRROmega2019"]
+approach = ["blockMesh", "gmshTri", "gmshHex"]

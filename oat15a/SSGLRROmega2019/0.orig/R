@@ -1,0 +1,49 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2512                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volSymmTensorField;
+    object      R;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+dimensions      [0 2 -2 0 0 0 0];
+
+// Free stream of the TMR (https://tmbwg.github.io/turbmodels/rsm-ssglrr.html), as on the
+// flat plate, with a_inf = U/Ma = 331.735 m/s and nu = 8.07225e-05 m2/s:
+//   R_11 = R_22 = R_33 = 6e-9 a_inf^2,  omega = 1e-6 a_inf^2/nu  ->  nut/nu = 0.009
+internalField   uniform (6.60287e-04 0 0 6.60287e-04 0 6.60287e-04);
+
+boundaryField
+{
+    inlet_outlet
+    {
+        type            freestream;
+        freestreamValue $internalField;
+    }
+
+    airfoil
+    {
+        type            fixedValue;
+        value           uniform (0 0 0 0 0 0);
+    }
+
+    front
+    {
+        type            empty;
+    }
+
+    back
+    {
+        type            empty;
+    }
+}
+
+// ************************************************************************* //

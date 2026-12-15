@@ -1,0 +1,36 @@
+#!/bin/sh
+cd "${0%/*}" || exit                                # Run from this directory
+. ${WM_PROJECT_DIR:?}/bin/tools/RunFunctions        # Tutorial run functions
+#------------------------------------------------------------------------------
+# Steps of buffet_oat15/OAT15_simulations/URANS_SALSA_validation_Re3e6_Ma0.73/Allrun.
+# An already decomposed case is continued from its latest write time, so a job that
+# hit its time limit is resubmitted unchanged; ./Allclean starts over.
+
+if [ -d processor0 ]; then
+    echo "  [continue] from the latest write time"
+    runParallel -append rhoPimpleFoam || exit 1
+else
+    restore0Dir
+    rm -f log.*
+
+    if [ -d constant/polyMesh ]; then
+        echo "  [skip] blockMesh (polyMesh pre-generated)"
+    else
+        runApplication blockMesh || exit 1
+    fi
+
+    runApplication decomposePar || exit 1
+    runParallel flattenMesh || exit 1               # fixes nonAlignedEdges for 2D meshes
+    runParallel checkMesh -allGeometry -allTopology
+    runParallel renumberMesh -overwrite || exit 1
+
+    runParallel rhoPimpleFoam || exit 1
+fi
+
+runApplication -overwrite reconstructPar -latestTime || exit 1
+
+# cell centres and volumes for field post-processing
+runApplication -overwrite -s writeCellCentres postProcess -func writeCellCentres -constant -time none
+runApplication -overwrite -s writeCellVolumes postProcess -func writeCellVolumes -constant -time none
+
+touch p.foam

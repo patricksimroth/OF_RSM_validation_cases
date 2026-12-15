@@ -11,3 +11,5 @@ __pycache__/
 polyMesh_tmr/
 .git/
 .*/
+oat15a/meshing/ONERA-OAT15A_coordinates.dat
+oat15a/base_case/system/blockMeshDict

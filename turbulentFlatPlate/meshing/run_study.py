@@ -3,6 +3,10 @@ run_study.py – config-driven study runner (models x mesh parameter sweeps).
 
 Driven by ./run_study.sh <case>/studies/<study> [--mesh-only] [--dry-run].
 
+The case is the one the study folder lies in: turbulentFlatPlate with the
+approaches of meshing/approaches/, any other case (oat15a) with those of its own
+<case>/meshing/airfoil_mesh.py.
+
 Results land in results/<case>/<study>/ and only that study's own folder is
 replaced on a re-run, so studies accumulate instead of overwriting each other.
 Each folder keeps the config, the manifest and a provenance stamp (commit,
@@ -28,6 +32,7 @@ Pipeline:
 from __future__ import annotations
 
 import argparse
+import importlib
 import os
 import shutil
 import subprocess
@@ -54,6 +59,17 @@ from meshing.common import (
     write_manifest,
     write_provenance,
 )
+
+
+def resolve_case(study_dir):
+    """(case folder, its get_approach): <case>/studies/<study> names the case, a study
+    folder anywhere else belongs to the flat plate."""
+    case_dir = study_dir.parents[1]
+    if (study_dir.parent.name != "studies" or case_dir == CASE_DIR
+            or not (case_dir / "base_case").is_dir()):
+        return CASE_DIR, get_approach
+    sys.path.insert(0, str(case_dir / "meshing"))
+    return case_dir, importlib.import_module("airfoil_mesh").get_approach
 
 
 def parse_args(argv):
@@ -119,7 +135,8 @@ def main(argv=None):
     if not study_dir.is_dir():
         print(f"[error] study dir not found: {study_dir}")
         return 2
-    case_name = CASE_DIR.name
+    case_dir, case_approach = resolve_case(study_dir)
+    case_name = case_dir.name
     config = load_config(study_dir)
     study_name = study_dir.name
     approach_names = config.get("approach", [])
@@ -130,7 +147,7 @@ def main(argv=None):
         wanted = {a.strip() for a in args.approaches.split(",") if a.strip()}
         approach_names = [a for a in approach_names if a in wanted]
     try:
-        approaches = [get_approach(name) for name in approach_names]
+        approaches = [case_approach(name) for name in approach_names]
     except ApproachError as exc:
         print(f"[error] {exc}")
         return 2
@@ -217,7 +234,7 @@ def main(argv=None):
     if lock is None:
         return 2
     try:
-        return _run_study(args, case_name, run_name, study_name, study_dir,
+        return _run_study(args, case_dir, run_name, study_name, study_dir,
                           approaches, by_name, plan)
     finally:
         lock.unlink(missing_ok=True)
@@ -252,8 +269,9 @@ def acquire_lock(case_name):
     return lock
 
 
-def _run_study(args, case_name, run_name, study_name, study_dir, approaches,
+def _run_study(args, case_dir, run_name, study_name, study_dir, approaches,
                by_name, plan):
+    case_name = case_dir.name
     missing = missing_submodules()
     if missing:
         print(f"[error] missing git submodules: {', '.join(missing)}")
@@ -288,8 +306,8 @@ def _run_study(args, case_name, run_name, study_name, study_dir, approaches,
         target = run_case_dir / entry["run_dir"]
         try:
             target.mkdir(parents=True, exist_ok=True)
-            copy_tree(CASE_DIR / "base_case", target)
-            model_dir = CASE_DIR / entry["model"]
+            copy_tree(case_dir / "base_case", target)
+            model_dir = case_dir / entry["model"]
             if model_dir.is_dir():
                 copy_tree(model_dir, target)
             if (study_dir / "overlay").is_dir():
@@ -359,7 +377,7 @@ def _run_study(args, case_name, run_name, study_name, study_dir, approaches,
             print(f"  [done] {entry['run_dir']} in {elapsed:.0f}s")
 
     postproc_failed = ([] if args.no_postpro
-                       else run_postproc(CASE_DIR, run_case_dir, args.isolated))
+                       else run_postproc(case_dir, run_case_dir, args.isolated))
 
     # run/<case> is wiped by the next study, so the figures above would become
     # unreproducible the moment another study starts.  Archive what the
